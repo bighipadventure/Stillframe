@@ -885,7 +885,9 @@ dialog.dlg-s.big { height: auto; }
 .mask-tools .seg { width: auto; }
 .mask-stage { position: relative; align-self: center; width: min(100%, calc((92dvh - 260px) * var(--ar, 1))); }
 .mask-stage canvas { display: block; width: 100%; height: auto; }
-.mask-stage .mask-paint { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+.mask-stage .mask-paint { position: absolute; inset: 0; width: 100%; height: 100%; cursor: none; touch-action: none; }
+.mask-cursor { position: absolute; left: 0; top: 0; width: var(--brush, 48px); height: var(--brush, 48px); border-radius: 50%; border: 1px solid #ffffff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .75), inset 0 0 0 1px rgba(0, 0, 0, .75); transform: translate(-50%, -50%); pointer-events: none; }
+.mask-cursor.erase { border-style: dashed; }
 #right-tabs { flex-wrap: wrap; }
 #right-tabs button { flex: 1 0 auto; padding: 0 4px; font-size: 13px; }
 .cmp-head { display: flex; flex-direction: column; gap: 6px; }
@@ -8030,16 +8032,18 @@ class MaskDialog {
     base.getContext("2d").drawImage(bmp, 0, 0);
     bmp.close?.();
     this.paint = h("canvas", { class: "mask-paint", width: this.size.w, height: this.size.h, "aria-label": L.i2i.maskTitle });
+    this.cursor = h("div", { class: "mask-cursor", hidden: true, "aria-hidden": "true" });
+    this.paintCursor();
     const old = await Inputs.get(app, w.i2i.maskId);
     if (old) await this.loadMask(old);
     this.bindPaint();
-    const sizes = Form.seg(S.i2i.brushes.map((b) => [String(b), String(b)]), String(this.brush), (v) => { this.brush = Number(v); });
-    const eraser = h("label", { class: "check" }, h("input", { type: "checkbox", checked: this.erase, onchange: (e) => { this.erase = e.target.checked; } }), L.i2i.eraser);
+    const sizes = Form.seg(S.i2i.brushes.map((b) => [String(b), String(b)]), String(this.brush), (v) => { this.brush = Number(v); this.paintCursor(); });
+    const eraser = h("label", { class: "check" }, h("input", { type: "checkbox", checked: this.erase, onchange: (e) => { this.erase = e.target.checked; this.paintCursor(); } }), L.i2i.eraser);
     this.body.replaceChildren(
       h("p", { class: "note", text: L.i2i.maskLead }),
       h("div", { class: "mask-tools" }, h("span", { text: L.i2i.brush }), sizes, eraser,
         h("button", { class: "mini", type: "button", text: L.i2i.clear, onclick: () => this.paint.getContext("2d").clearRect(0, 0, this.size.w, this.size.h) })),
-      h("div", { class: "mask-stage", style: `--ar:${this.size.w / this.size.h}` }, base, this.paint));
+      h("div", { class: "mask-stage", style: `--ar:${this.size.w / this.size.h}` }, base, this.paint, this.cursor));
     this.foot.replaceChildren(h("button", { class: "primary", type: "button", text: L.i2i.maskSave, "data-mask-save": "", onclick: () => this.save() }));
     if (!this.dlg.open) this.dlg.showModal();
   }
@@ -8078,9 +8082,22 @@ class MaskDialog {
       if (last) { ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke(); } else { ctx.arc(p.x, p.y, (this.brush * p.k) / 2, 0, Math.PI * 2); ctx.fill(); }
       last = p;
     };
-    c.addEventListener("pointerdown", (e) => { c.setPointerCapture(e.pointerId); last = null; stroke(at(e)); });
-    c.addEventListener("pointermove", (e) => { if (e.buttons) stroke(at(e)); });
+    const moveCursor = (e) => {
+      const r = c.getBoundingClientRect();
+      this.cursor.style.left = `${e.clientX - r.left}px`;
+      this.cursor.style.top = `${e.clientY - r.top}px`;
+      this.cursor.hidden = false;
+    };
+    c.addEventListener("pointerdown", (e) => { c.setPointerCapture(e.pointerId); last = null; moveCursor(e); stroke(at(e)); });
+    c.addEventListener("pointermove", (e) => { moveCursor(e); if (e.buttons) stroke(at(e)); });
+    c.addEventListener("pointerleave", () => { this.cursor.hidden = true; });
     c.addEventListener("pointerup", () => { last = null; });
+  }
+
+  paintCursor() {
+    if (!this.cursor) return;
+    this.cursor.style.setProperty("--brush", `${this.brush}px`);
+    this.cursor.classList.toggle("erase", this.erase);
   }
 
   maskBlob() {

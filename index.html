@@ -53,6 +53,7 @@
   --shadow-high: 0 0 0 1px var(--line-strong);
   --backdrop: rgba(0, 0, 0, .5);
   --h-control: 32px;
+  --vd-num-w: 116px;
   --run-height: 36px;
   --topbar-h: 48px;
   --thumb: 92px;
@@ -707,7 +708,7 @@ textarea.simple-area { max-height: 480px; min-height: 120px; font-family: var(--
 .gal-bar input.seed-in { width: 120px; }
 .gal-bar input[type="range"] { width: 110px; }
 .gal-count { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
-.gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--cell, 180px), 1fr)); gap: 6px; }
+.gal-grid { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 6px; }
 .cell { position: relative; background: var(--surface); border: 1px solid var(--line); cursor: pointer; overflow: hidden; display: flex; flex-direction: column; }
 .cell-img { position: relative; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; }
 .cell img { width: 100%; height: 100%; object-fit: contain; display: block; }
@@ -841,6 +842,8 @@ dialog.dlg-s.big { height: auto; }
 .vd-num { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .vd-num input { width: 76px; }
 .vd-limit { max-width: 240px; }
+.vd-num .numctl, .vd-limit .numctl { width: var(--vd-num-w); }
+.vd-num .numctl-val, .vd-limit .numctl-val, .vd-num input.numctl-edit, .vd-limit input.numctl-edit { width: 100%; height: 26px; }
 .job-form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; align-items: end; }
 .job-run { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .job-total { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -978,7 +981,8 @@ select { -webkit-appearance: none; appearance: none; padding-left: 12px; padding
 .gal-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .gal-head .gal-count { margin: 0; }
 .gal-size-box { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
-.gal-size-box input { width: 120px; margin: 0; }
+.gal-size-box .numctl { width: 120px; }
+.gal-size-box input.numctl-edit { width: 100%; margin: 0; }
 @container (max-width: 560px) {
   .gal-head .gal-filters, .gal-head .gal-filters:has(input[type="date"]:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
   .gal-head .date-group { flex-wrap: wrap; }
@@ -1382,7 +1386,7 @@ const USER_SETTINGS = {
   loraShortHash: 12,
   modelFile: /\.(safetensors|ckpt|pt|pth|bin|gguf|sft)$/i,
   hashChars: 32,
-  gallery: { pageSize: 240, cell: [110, 360, 180] },
+  gallery: { pageSize: 240, cols: [1, 12, 5] },
   limits: { steps: [1, 150], cfg: [1, 30], shift: [0.1, 20], side: [256, 4096], batchCount: [1, 100], batchSize: [1, 8], hrScale: [1, 4], hrDenoise: [0, 1], hrSteps: [0, 150], weight: [-2, 3], rating: [0, 5], temperature: [0, 2], maxTokens: [256, 131072], variantLimit: [1, 500], variantCount: [1, 20], jobCount: [1, 9999] },
   sliders: { steps: [1, 80], cfg: [1, 15], shift: [1, 10], side: [512, 2048], batchCount: [1, 20], batchSize: [1, 8], hrScale: [1, 2.5], hrDenoise: [0, 1], hrSteps: [0, 60], temperature: [0, 1] },
   sizePresets: [[1024, 1024, "正方形 1:1"], [896, 1200, "縦 3:4"], [832, 1216, "縦 2:3"], [896, 1152, "縦 7:9"], [768, 1344, "縦 9:16"], [640, 1536, "縦 5:12"], [1200, 896, "横 4:3"], [1216, 832, "横 3:2"], [1152, 896, "横 9:7"], [1344, 768, "横 16:9"], [1536, 640, "横 12:5"]],
@@ -1911,7 +1915,7 @@ const USER_SETTINGS = {
     cardAdopted: "採用 {n}回",
     cardAddedNoFolder: "追加順は、モデルのフォルダ（{folder}）にあるファイルの更新日で並べます。フォルダを選ぶまでは、このアプリで初めて見つけた日で並べています。",
     cardAddedNoGrant: "追加順に使うモデルのフォルダの使用許可が切れています。許可すると、ファイルの更新日で並べ直します。",
-    galSize: "大きさ",
+    galSize: "1列の枚数",
     cardMissing: "PCにありません（もう一度使うには、ダウンロードし直してください）",
     cardMissingNote: "このファイルは画像AIの一覧にありません（PCから消えたか、名前が変わっています）。もう一度使うには、ダウンロードし直して「一覧を読み直す」を押してください。",
     modelFolderPick: "モデルのフォルダを選ぶ",
@@ -2942,12 +2946,22 @@ class NumberControl {
     };
     for (const [btn, dir] of [[minus, -1], [plus, 1]]) {
       let timer = null;
-      const stop = () => { clearTimeout(timer); clearInterval(timer); timer = null; };
+      const stop = () => {
+        clearTimeout(timer); clearInterval(timer); timer = null;
+        window.removeEventListener("pointerup", stop);
+        window.removeEventListener("pointercancel", stop);
+        window.removeEventListener("blur", stop);
+      };
+      const repeat = () => { if (!box.isConnected || src.disabled) stop(); else bump(dir); };
       btn.addEventListener("pointerdown", (e) => {
         if (e.button !== 0) return;
         e.preventDefault();
+        stop();
+        window.addEventListener("pointerup", stop);
+        window.addEventListener("pointercancel", stop);
+        window.addEventListener("blur", stop);
         bump(dir);
-        timer = setTimeout(() => { timer = setInterval(() => bump(dir), cfg.repeatMs); }, cfg.repeatDelayMs);
+        timer = setTimeout(() => { timer = setInterval(repeat, cfg.repeatMs); }, cfg.repeatDelayMs);
       });
       ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => btn.addEventListener(ev, stop));
       btn.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); bump(dir); } });
@@ -6677,10 +6691,16 @@ class Gallery {
     from.addEventListener("change", () => { f.from = from.value; app.saveSettings(); this.renderGrid(); });
     to.addEventListener("change", () => { f.to = to.value; app.saveSettings(); this.renderGrid(); });
     paintDates();
-    const size = h("input", { type: "range", class: "gal-size", min: S.gallery.cell[0], max: S.gallery.cell[1], value: app.settings.cellSize, title: L.cellSize, "aria-label": L.cellSize });
+    const [colMin, colMax, colDef] = S.gallery.cols;
+    const cols = clamp(Number(app.settings.galCols) || colDef, [colMin, colMax]);
+    const size = h("input", { type: "number", class: "gal-size", min: colMin, max: colMax, step: 1, value: cols, title: L.galSize, "aria-label": L.galSize });
     const searchBox = h("label", { class: "gal-search" }, h("span", { class: "gal-search-icon", "aria-hidden": "true" }), search);
-    size.addEventListener("input", () => { app.settings.cellSize = Number(size.value); this.root.style.setProperty("--cell", `${size.value}px`); app.saveSettings(); });
-    this.root.style.setProperty("--cell", `${app.settings.cellSize}px`);
+    size.addEventListener("change", () => {
+      app.settings.galCols = clamp(Math.round(Number(size.value)) || colDef, [colMin, colMax]);
+      this.root.style.setProperty("--cols", app.settings.galCols);
+      app.saveSettings();
+    });
+    this.root.style.setProperty("--cols", cols);
     const pid = f.view.startsWith("p:") ? f.view.slice(2) : "";
     this.root.replaceChildren(
       ...this.banners(),
@@ -7904,14 +7924,14 @@ class VariantDialog {
 
   num(o, key, label, step, [min, max]) {
     const input = h("input", { type: "number", value: o[key], step, min, max, "aria-label": label, "data-num": key });
-    input.addEventListener("change", () => { o[key] = clamp(Number(input.value) || min, [min, max]); input.value = o[key]; this.changed(); });
+    input.addEventListener("change", () => { o[key] = clamp(Number(input.value) || min, [min, max]); input.value = o[key]; this.numChanged(); });
     return h("label", { class: "vd-num" }, h("span", { text: label }), input);
   }
 
   limitInput() {
     const o = this.opts;
     const input = h("input", { type: "number", value: o.limit, step: 1, min: S.limits.variantLimit[0], max: S.limits.variantLimit[1], "aria-label": L.variant.limit, "data-num": "limit" });
-    input.addEventListener("change", () => { o.limit = clamp(Number(input.value) || 1, S.limits.variantLimit); input.value = o.limit; this.changed(); });
+    input.addEventListener("change", () => { o.limit = clamp(Number(input.value) || 1, S.limits.variantLimit); input.value = o.limit; this.numChanged(); });
     return h("div", { class: "vd-limit" }, input);
   }
 
@@ -7943,6 +7963,11 @@ class VariantDialog {
   changed() {
     this.app.saveSettings();
     this.render();
+  }
+
+  numChanged() {
+    this.app.saveSettings();
+    this.paintFoot();
   }
 
   paintFoot() {
@@ -9074,7 +9099,7 @@ class App {
 
   async loadData() {
     const db = this.db;
-    this.settings = Object.assign({ url: S.defaultUrl, backend: "forge", comfyUrl: S.comfy.defaultUrl, seenGuide: false, cellSize: S.gallery.cell[2], filter: {}, cards: {} }, await db.kv("settings", {}));
+    this.settings = Object.assign({ url: S.defaultUrl, backend: "forge", comfyUrl: S.comfy.defaultUrl, seenGuide: false, galCols: S.gallery.cols[2], filter: {}, cards: {} }, await db.kv("settings", {}));
     this.settings.filter = Object.assign({ view: "session", q: "", model: "", lora: "", dateMode: "", from: "", to: "" }, this.settings.filter);
     if (!this.settings.filter.view.startsWith("p:") && !S.views.some(([k]) => k === this.settings.filter.view)) this.settings.filter.view = "session";
     this.settings.cards = this.settings.cards || {};

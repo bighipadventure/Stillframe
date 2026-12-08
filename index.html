@@ -1092,6 +1092,36 @@ button.pick-open:hover:not(:disabled) { background: var(--primary-hover); border
 .psec-body > .prop + .size-grid, .psec-body > label.field + label.field { border-top: none; }
 .psec-body > label.field + label.field { padding-top: 0; }
 #right-panel .kv > dt:not(:first-of-type), #right-panel .kv > dt:not(:first-of-type) + dd, #viewer-info .kv > dt:not(:first-of-type), #viewer-info .kv > dt:not(:first-of-type) + dd { border-top: 1px solid var(--divider); padding-top: 4px; }
+
+/* ===== APP DIALOG（alert / confirm / prompt の代わり。shared/js/AppDialog.js） ===== */
+dialog.app-dlg {
+  width: min(420px, 100vw - 32px); max-width: none; padding: 0; margin: auto;
+  border: none; border-radius: var(--radius-l, 12px); background: var(--surface); color: var(--ink);
+  box-shadow: var(--shadow-high, 0 0 0 1px var(--line-strong));
+  font: inherit; font-size: 14px;
+}
+dialog.app-dlg::backdrop { background: var(--backdrop, rgba(0, 0, 0, .5)); }
+.app-dlg-body { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 20px 20px 16px; }
+.app-dlg-title { margin: 0; font-size: 16px; font-weight: 700; }
+.app-dlg-msg { margin: 0; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60dvh; overflow-y: auto; }
+.app-dlg-input {
+  box-sizing: border-box; width: 100%; height: var(--h-control, 32px); padding: 0 10px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-s, 10px); background: var(--surface-2); color: var(--ink); font: inherit;
+}
+.app-dlg-input:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.app-dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.app-dlg-btn {
+  min-width: 88px; height: var(--h-control, 32px); padding: 0 14px;
+  border: none; border-radius: var(--radius-s, 10px); background: var(--control); color: var(--ink);
+  font: inherit; font-size: 13px; cursor: pointer;
+}
+.app-dlg-btn:hover { background: var(--control-hover); }
+.app-dlg-btn:active { scale: .98; }
+.app-dlg-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.app-dlg-btn.is-ok { background: var(--primary); color: var(--on-primary); font-weight: 600; }
+.app-dlg-btn.is-ok:hover { background: var(--primary-hover, var(--primary)); }
+.app-dlg-btn.is-danger { background: var(--danger-fill, var(--danger)); color: var(--on-danger); font-weight: 600; }
+.app-dlg-btn.is-danger:hover { background: var(--danger-fill-hover, var(--danger-fill, var(--danger))); }
 </style>
 </head>
 <body>
@@ -2276,6 +2306,133 @@ function readJsonFile(file) {
   return file.text().then((t) => JSON.parse(t));
 }
 
+// ===== アプリ内のお知らせ・確認・入力ダイアログ（alert / confirm / prompt の代わり） =====
+// ブラウザ標準の alert・confirm・prompt は見た目がアプリと合わず、処理も止めてしまうので、<dialog> で出す。
+// どれも Promise を返す。呼び出し側は await して結果を受け取る。
+//   await AppDialog.alert("保存できませんでした");
+//   if (!(await AppDialog.confirm("削除しますか？", { danger: true }))) return;
+//   const name = await AppDialog.prompt("名前", "初期値");   // キャンセルなら null
+// 見た目は shared/css/app-dialog.css（各アプリのトークンで描く）。
+// 押したボタンが「別ウィンドウ」に出したパネルの中にあるときは、そのウィンドウにダイアログを出す。
+class AppDialog {
+  static labels = { ok: "OK", cancel: "キャンセル" };
+
+  static alert(message, opts = {}) {
+    return AppDialog.open({ kind: "alert", message, ...opts }).then(() => undefined);
+  }
+
+  // OK なら true、キャンセル・Esc なら false
+  static confirm(message, opts = {}) {
+    return AppDialog.open({ kind: "confirm", message, ...opts }).then((r) => r === true);
+  }
+
+  // OK なら入力した文字列、キャンセル・Esc なら null
+  static prompt(message, value = "", opts = {}) {
+    return AppDialog.open({ kind: "prompt", message, value, ...opts });
+  }
+
+  // いま処理中のイベントが起きた document（別ウィンドウのパネルなら、そのウィンドウ）
+  static targetDocument() {
+    const t = globalThis.event && globalThis.event.target;
+    const doc = t && (t.ownerDocument || (t.nodeType === 9 ? t : null));
+    return doc && doc.defaultView && !doc.defaultView.closed ? doc : document;
+  }
+
+  static open({ kind, message, value = "", title = "", okText, cancelText, danger = false, placeholder = "" }) {
+    const doc = AppDialog.targetDocument();
+    const make = (tag, cls, text) => {
+      const el = doc.createElement(tag);
+      if (cls) el.className = cls;
+      if (text != null) el.textContent = text;
+      return el;
+    };
+    const dlg = make("dialog", `app-dlg app-dlg-${kind}`);
+    dlg.setAttribute("aria-modal", "true");
+    const form = make("form", "app-dlg-body");
+    form.method = "dialog";
+    if (title) form.append(make("h2", "app-dlg-title", title));
+    const msg = make("p", "app-dlg-msg", String(message ?? ""));
+    msg.id = `app-dlg-msg-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    dlg.setAttribute("aria-describedby", msg.id);
+    form.append(msg);
+    let input = null;
+    if (kind === "prompt") {
+      input = make("input", "app-dlg-input");
+      input.type = "text";
+      input.value = value == null ? "" : String(value);
+      input.placeholder = placeholder;
+      input.setAttribute("aria-labelledby", msg.id);
+      form.append(input);
+    }
+    const row = make("div", "app-dlg-actions");
+    let cancel = null;
+    if (kind !== "alert") {
+      cancel = make("button", "app-dlg-btn", cancelText || AppDialog.labels.cancel);
+      cancel.type = "button";
+      row.append(cancel);
+    }
+    const ok = make("button", `app-dlg-btn ${danger ? "is-danger" : "is-ok"}`, okText || AppDialog.labels.ok);
+    ok.type = "submit";
+    row.append(ok);
+    form.append(row);
+    dlg.append(form);
+    doc.body.append(dlg);
+
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (result) => {
+        if (done) return;
+        done = true;
+        if (dlg.open) dlg.close();
+        dlg.remove();
+        resolve(result);
+      };
+      const cancelResult = kind === "prompt" ? null : false;
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        finish(kind === "prompt" ? input.value : true);
+      });
+      if (cancel) cancel.addEventListener("click", () => finish(cancelResult));
+      // Esc（cancel イベント）や、外から閉じられたとき
+      dlg.addEventListener("cancel", (e) => { e.preventDefault(); finish(kind === "alert" ? true : cancelResult); });
+      dlg.addEventListener("close", () => finish(kind === "alert" ? true : cancelResult));
+      try {
+        dlg.showModal();
+      } catch (err) {
+        // <dialog> が使えない・開けないときは、ブラウザ標準のものに戻す（処理を止めないため）
+        console.debug("[AppDialog] showModal できないため標準のダイアログを使います", err);
+        dlg.remove();
+        done = true;
+        const w = doc.defaultView || window;
+        if (kind === "alert") { w.alert(message); resolve(true); }
+        else if (kind === "confirm") resolve(w.confirm(message));
+        else resolve(w.prompt(message, value));
+        return;
+      }
+      if (input) { input.focus(); input.select(); }
+      else ok.focus();
+    });
+  }
+}
+// ===== 1つのクラスを複数のファイルに分けて書く =====
+// 分けた先のファイルでは、クラス（例: class AppGallery { ... }）にメソッドをそのまま書き、
+// 最後に installMixins(App, AppGallery) で App に足す。メソッドは App のものとして動く（this は App のインスタンス）。
+// getter・setter・static も、そのまま移す。同じ名前がすでにあるときは、上書きせずに止める（書き間違いに気づくため）。
+// 分けた先のクラスのコンストラクターとクラスフィールドは使われないので、書かない。
+function installMixins(target, ...parts) {
+  const copy = (from, to, skip, partName) => {
+    for (const name of Object.getOwnPropertyNames(from)) {
+      if (skip.includes(name)) continue;
+      if (Object.prototype.hasOwnProperty.call(to, name)) throw new Error(`${target.name}.${name} が2回定義されています（${partName}）`);
+      Object.defineProperty(to, name, Object.getOwnPropertyDescriptor(from, name));
+    }
+  };
+  for (const part of parts) {
+    copy(part.prototype, target.prototype, ["constructor"], part.name);
+    copy(part, target, ["prototype", "length", "name"], part.name);
+  }
+}
+
 // ===== PANEL WINDOW (SHOW A SIDE PANEL IN A SEPARATE WINDOW) =====
 class PanelWindow {
   static active = new Set();
@@ -2524,7 +2681,7 @@ class MetaReader {
     const chunks = await this.pngChunks(buffer);
     if (typeof chunks.parameters === "string") meta = { ...PromptParser.parseA1111(chunks.parameters), raw: chunks.parameters };
     else if (typeof chunks.prompt === "string") {
-      try { meta = PromptParser.parseComfy(JSON.parse(chunks.prompt)); } catch {}
+      try { meta = PromptParser.parseComfy(JSON.parse(chunks.prompt)); } catch (e) { console.debug('[Still] MetaReader.js: 無視したエラー', e); }
     }
     if (!meta) {
       const text = this.userComment(new Uint8Array(buffer));
@@ -3187,6 +3344,7 @@ class DragSort {
   }
 }
 
+// ===== DEADLINE (TIME LIMIT THAT CAN TELL A STALL FROM A USER CANCEL) =====
 class Deadline {
   static idle(parent, ms) {
     const ctl = new AbortController();
@@ -3201,6 +3359,17 @@ class Deadline {
     };
     d.stop = () => { clearTimeout(timer); parent?.removeEventListener("abort", onParent); };
     d.touch();
+    return d;
+  }
+
+  static start(parent, ms) {
+    const ctl = new AbortController();
+    const d = { signal: ctl.signal, timedOut: false };
+    const onParent = () => ctl.abort(parent.reason);
+    if (parent?.aborted) ctl.abort(parent.reason);
+    else parent?.addEventListener("abort", onParent, { once: true });
+    const timer = setTimeout(() => { d.timedOut = true; ctl.abort(new DOMException("timed out", "TimeoutError")); }, ms);
+    d.stop = () => { clearTimeout(timer); parent?.removeEventListener("abort", onParent); };
     return d;
   }
 }
@@ -3220,6 +3389,7 @@ class LlmClient {
   }
 
   async listModels() {
+    // GET に Content-Type を付けると事前確認（OPTIONS）が要るため付けない（サーバーによって一覧を読めなくなるのを防ぐ）
     const headers = this.cfg.apiKey ? { Authorization: `Bearer ${this.cfg.apiKey}` } : {};
     const res = await fetch(`${this.base}/models`, { headers, signal: AbortSignal.timeout(USER_SETTINGS.probeTimeoutMs) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -3240,7 +3410,7 @@ class LlmClient {
         for (const id of list.flatMap((m) => (m.loaded_instances || []).map((i) => i.id))) await post("/api/v1/models/unload", { instance_id: id });
         return true;
       }
-    } catch {}
+    } catch (e) { console.debug('[Still] LlmClient.js: 無視したエラー', e); }
     try {
       const ver = await fetch(`${this.root}/api/extra/version`, { signal: t() }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
       if (ver?.result === U.koboldName) {
@@ -3250,7 +3420,7 @@ class LlmClient {
         LlmClient.parked = this.root;
         return true;
       }
-    } catch {}
+    } catch (e) { console.debug('[Still] LlmClient.js: 無視したエラー', e); }
     try {
       const res = await fetch(`${this.root}/api/ps`, { signal: t() });
       const list = res.ok ? (await res.json()).models : null;
@@ -3258,7 +3428,7 @@ class LlmClient {
         for (const m of list) await post("/api/generate", { model: m.name || m.model, keep_alive: 0 });
         return true;
       }
-    } catch {}
+    } catch (e) { console.debug('[Still] LlmClient.js: 無視したエラー', e); }
     return false;
   }
 
@@ -3270,23 +3440,25 @@ class LlmClient {
     while (performance.now() - started < U.wakeTimeoutMs) {
       await sleep(U.wakePollMs);
       if (signal?.aborted) throw new DOMException("aborted", "AbortError");
-      LlmClient.onProgress?.(fmt(M.llmWaking, { sec: Math.round((performance.now() - started) / 1000) }));
+      LlmClient.onProgress?.(fmt(USER_SETTINGS.messages.llmWaking, { sec: Math.round((performance.now() - started) / 1000) }));
       if ((await this.listModels().catch(() => [])).length) return;
     }
-    throw new UserError(M.llmWakeFailed);
+    throw new UserError(USER_SETTINGS.messages.llmWakeFailed);
   }
 
   static norm(url) { return String(url || "").trim().replace(/\/+$/, ""); }
 
+  // URL から、つないでいるアプリの名前を出す（知らないURLならホスト名とポート）
   static appName(url) {
     const hit = USER_SETTINGS.llm.servers.find((s) => LlmClient.norm(s.url) === LlmClient.norm(url));
     return hit ? hit.name : LlmClient.norm(url).replace(/^https?:\/\//, "").replace(/\/v1$/, "");
   }
 
+  // 知っている文章AIのサーバー（と、いま設定しているURL）を同時に調べ、起動しているものを返す
   static async detect(cfg = {}) {
     const servers = USER_SETTINGS.llm.servers.map((s) => ({ ...s, url: LlmClient.norm(s.url) }));
     const current = LlmClient.norm(cfg.url);
-    if (current && !servers.some((s) => s.url === current)) servers.push({ name: "手入力のURL", url: current });
+    if (current && !servers.some((s) => s.url === current)) servers.push({ name: "手入力のURL", url: current, custom: true });
     const results = await Promise.all(servers.map(async (server) => {
       const state = await Net.probe(`${server.url}/models`);
       if (state !== "ok" && state !== "cors") return null;
@@ -3306,8 +3478,8 @@ class LlmClient {
         return await this.chatOnce(system, userText, images, idle, { followUps, noThink });
       } catch (err) {
         if (!idle.timedOut) throw err;
-        if (k >= max) throw new UserError(fmt(M.llmStalledFailed, { min, max }));
-        LlmClient.onStall?.(fmt(M.llmStalled, { min, k: k + 1, max }));
+        if (k >= max) throw Object.assign(new UserError(fmt(USER_SETTINGS.messages.llmStalledFailed, { min, max })), { stalled: true });
+        LlmClient.onStall?.(fmt(USER_SETTINGS.messages.llmStalled, { min, k: k + 1, max }));
         await sleep(USER_SETTINGS.llm.retryWaitMs);
       } finally {
         idle.stop();
@@ -3334,7 +3506,7 @@ class LlmClient {
       body: JSON.stringify(this.body(system, userText, images, { followUps, noThink, ...opts })),
     });
     const started = performance.now();
-    const waitTimer = setInterval(() => LlmClient.onProgress?.(fmt(M.llmWaitingFirst, { sec: Math.round((performance.now() - started) / 1000) })), USER_SETTINGS.llm.progressEveryMs * 5);
+    const waitTimer = setInterval(() => LlmClient.onProgress?.(fmt(USER_SETTINGS.messages.llmWaitingFirst, { sec: Math.round((performance.now() - started) / 1000) })), USER_SETTINGS.llm.progressEveryMs * 5);
     let res;
     try {
       res = await send({ stream, extras });
@@ -3350,14 +3522,14 @@ class LlmClient {
       clearInterval(waitTimer);
     }
     idle.touch();
-    if (!res.ok) throw new Error(fmt(M.llmError, { status: res.status, text: (await res.text()).slice(0, 400) }));
+    if (!res.ok) throw Object.assign(new Error(fmt(USER_SETTINGS.messages.llmError, { status: res.status, text: (await res.text()).slice(0, 400) })), { fatal: res.status >= 400 && res.status < 500 });
     const type = res.headers.get("content-type") || "";
     const out = type.includes("text/event-stream") ? await this.readStream(res, idle) : this.readJson(await res.json());
     return this.finish(out);
   }
 
   static serverError(json) {
-    return new UserError(fmt(M.llmServerError, { err: typeof json.error === "string" ? json.error : json.error.message || JSON.stringify(json.error) }));
+    return Object.assign(new UserError(fmt(USER_SETTINGS.messages.llmServerError, { err: typeof json.error === "string" ? json.error : json.error.message || JSON.stringify(json.error) })), { fatal: true });
   }
 
   readJson(json) {
@@ -3375,7 +3547,7 @@ class LlmClient {
       const now = performance.now();
       if (now - last < USER_SETTINGS.llm.progressEveryMs) return;
       last = now;
-      LlmClient.onProgress?.(fmt(M.llmReceiving, { think: reasoning.length + (content.match(/<think>[\s\S]*?(<\/think>|$)/)?.[0].length || 0), answer: content.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").length }));
+      LlmClient.onProgress?.(fmt(USER_SETTINGS.messages.llmReceiving, { think: reasoning.length + (content.match(/<think>[\s\S]*?(<\/think>|$)/)?.[0].length || 0), answer: content.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").length }));
     };
     for (;;) {
       const { done, value } = await reader.read();
@@ -3417,7 +3589,7 @@ class LlmClient {
   async askJson(system, userText, images, signal, accept, badMessage) {
     const tryRead = (reply) => {
       for (const obj of LooseJson.candidates(reply.text, { allowClose: reply.finish !== "length" })) {
-        try { return { ok: true, value: accept(obj) }; } catch {}
+        try { return { ok: true, value: accept(obj) }; } catch (e) { console.debug('[Still] LlmClient.js: 無視したエラー', e); }
       }
       return { ok: false };
     };
@@ -3428,7 +3600,7 @@ class LlmClient {
     for (let attempt = 0; attempt < USER_SETTINGS.llm.jsonRetries; attempt++) {
       if (reply.thinkingOnly || !reply.text) {
         noThink = true;
-        LlmClient.onStall?.(M.llmNoThinkRetry);
+        LlmClient.onStall?.(USER_SETTINGS.messages.llmNoThinkRetry);
         reply = await this.chat(system, userText, images, signal, { noThink });
       } else {
         reply = await this.chat(system, userText, images, signal, {
@@ -3443,8 +3615,8 @@ class LlmClient {
       if (got.ok) return got.value;
     }
     const head = reply.text.replace(/\s+/g, " ").slice(0, USER_SETTINGS.llm.excerptChars);
-    const why = reply.thinkingOnly && reply.finish === "length" ? M.llmThinkingOnly + M.llmTruncated : reply.finish === "length" ? M.llmTruncated : "";
-    throw new UserError(`${badMessage}${why}${head ? fmt(M.llmReplyHead, { head }) : M.llmEmptyReply}`);
+    const why = reply.thinkingOnly && reply.finish === "length" ? USER_SETTINGS.messages.llmThinkingOnly + USER_SETTINGS.messages.llmTruncated : reply.finish === "length" ? USER_SETTINGS.messages.llmTruncated : "";
+    throw new UserError(`${badMessage}${why}${head ? fmt(USER_SETTINGS.messages.llmReplyHead, { head }) : USER_SETTINGS.messages.llmEmptyReply}`);
   }
 }
 
@@ -3505,7 +3677,7 @@ class LooseJson {
         try {
           const obj = JSON.parse(attempt);
           if (obj && typeof obj === "object" && !Array.isArray(obj)) { found.push(obj); break; }
-        } catch {}
+        } catch (e) { console.debug('[Still] LooseJson.js: 無視したエラー', e); }
       }
     }
     return found;
@@ -3992,7 +4164,7 @@ class ForgeClient {
         const list = pick(ForgeClient.safeJson(await res.text()));
         if (list) return list;
       }
-    } catch {}
+    } catch (e) { console.debug('[Stillframe] ForgeClient.js: 無視したエラー', e); }
     const res = await fetch(this.base + "/web-app-cors/loras", { signal: AbortSignal.timeout(S.listTimeoutMs) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return pick(await res.json()) || [];
@@ -4042,7 +4214,7 @@ class ForgeClient {
       try {
         const p = await this.get("/sdapi/v1/progress?skip_current_image=true");
         if (typeof p.progress === "number") onProgress?.(p.progress, p.eta_relative);
-      } catch {}
+      } catch (e) { console.debug('[Stillframe] ForgeClient.js: 無視したエラー', e); }
     }, S.pollIntervalMs);
     try {
       const res = await fetch(`${this.base}/sdapi/v1/${payload.init_images?.length ? "img2img" : "txt2img"}`, {
@@ -4052,7 +4224,7 @@ class ForgeClient {
       const json = await res.json();
       if (!json.images?.length) throw new UserError(M.noImage);
       let info = {};
-      try { info = JSON.parse(json.info || "{}"); } catch {}
+      try { info = JSON.parse(json.info || "{}"); } catch (e) { console.debug('[Stillframe] ForgeClient.js: 無視したエラー', e); }
       const texts = Array.isArray(info.infotexts) ? info.infotexts : [];
       const seeds = Array.isArray(info.all_seeds) ? info.all_seeds : [];
       const images = texts.length && json.images.length > texts.length ? json.images.slice(json.images.length - texts.length) : json.images;
@@ -4067,7 +4239,7 @@ class ForgeClient {
   }
 
   interrupt() {
-    return fetch(`${this.base}/sdapi/v1/interrupt`, { method: "POST" }).catch(() => {});
+    return fetch(`${this.base}/sdapi/v1/interrupt`, { method: "POST" }).catch((e) => { console.debug('[Stillframe] ForgeClient.js: 無視したエラー', e); });
   }
 
   freeVram() {
@@ -4143,7 +4315,7 @@ class Resolver {
     const name = String(model || "");
     for (const f of fams) {
       if (!f.pattern) continue;
-      try { if (new RegExp(f.pattern, "i").test(name)) return f; } catch {}
+      try { if (new RegExp(f.pattern, "i").test(name)) return f; } catch (e) { console.debug('[Stillframe] Resolver.js: 無視したエラー', e); }
     }
     return fams.find((f) => !f.pattern) || fams[fams.length - 1];
   }
@@ -4569,7 +4741,7 @@ class Indexer {
     const chunks = await MetaReader.pngChunks(buffer);
     if (typeof chunks.parameters === "string") return { ...PromptParser.parseA1111(chunks.parameters), raw: chunks.parameters };
     if (typeof chunks.prompt === "string") {
-      try { return { ...PromptParser.parseComfy(JSON.parse(chunks.prompt)), raw: "" }; } catch {}
+      try { return { ...PromptParser.parseComfy(JSON.parse(chunks.prompt)), raw: "" }; } catch (e) { console.debug('[Stillframe] Indexer.js: 無視したエラー', e); }
     }
     return PromptParser.empty();
   }
@@ -4667,7 +4839,7 @@ class Indexer {
         if (Indexer.claim(placed, id, trashed)) Object.assign(rec, { folderId: folder.id, path, fileName: file.name, missing: false, trashed });
       } else if (video) {
         let info = { width: null, height: null, duration: 0, thumb: null };
-        try { info = await Indexer.videoInfo(file); } catch {}
+        try { info = await Indexer.videoInfo(file); } catch (e) { console.debug('[Stillframe] Indexer.js: 無視したエラー', e); }
         rec = {
           id, kind: "video", folderId: folder.id, path, fileName: file.name, size: file.size, createdAt: file.lastModified,
           width: info.width, height: info.height, duration: info.duration, prompt: "", negative: "", model: "", loras: [],
@@ -4690,7 +4862,7 @@ class Indexer {
           width = bmp.width; height = bmp.height;
           bmp.close?.();
           thumb = await Indexer.thumb(blob);
-        } catch {}
+        } catch (e) { console.debug('[Stillframe] Indexer.js: 無視したエラー', e); }
         rec = {
           id, folderId: folder.id, path, fileName: file.name, size: file.size, createdAt: file.lastModified,
           width, height, prompt: meta.prompt, negative: meta.negative, model: meta.model, loras: meta.loras,
@@ -4769,7 +4941,7 @@ class Indexer {
     const fileHandle = await srcDir.getFileHandle(name);
     let moved = false;
     if (typeof fileHandle.move === "function") {
-      try { await fileHandle.move(destDir, destName); moved = true; } catch {}
+      try { await fileHandle.move(destDir, destName); moved = true; } catch (e) { console.debug('[Stillframe] Indexer.js: 無視したエラー', e); }
     }
     if (!moved) {
       const file = await fileHandle.getFile();
@@ -4848,7 +5020,7 @@ class Reel {
     const cfg = await this.jsonp({ stage: "login" });
     if (!cfg?.enabled) return true;
     let pw = "";
-    try { pw = localStorage.getItem(S.reel.passwordKey) || ""; } catch {}
+    try { pw = localStorage.getItem(S.reel.passwordKey) || ""; } catch (e) { console.debug('[Stillframe] Reel.js: 無視したエラー', e); }
     if (!pw) return false;
     const r = await this.post({ action: "loginAuth", password: pw });
     this.token = r?.success ? r.token || "" : "";
@@ -4950,7 +5122,7 @@ class Reel {
     try {
       const r = await this.post({ action: "modelInfoSave", hash, info });
       if (r?.success && r.info) this.modelInfo[hash] = r.info;
-    } catch {}
+    } catch (e) { console.debug('[Stillframe] Reel.js: 無視したエラー', e); }
   }
 }
 
@@ -5138,7 +5310,7 @@ class ModelFiles {
       const files = await ModelFiles.walk(this.folder.handle, "", []);
       const items = [];
       for (const [rel, handle] of files) {
-        try { items.push([rel, (await handle.getFile()).lastModified]); } catch {}
+        try { items.push([rel, (await handle.getFile()).lastModified]); } catch (e) { console.debug('[Stillframe] ModelFiles.js: 無視したエラー', e); }
       }
       this.fill(items, Date.now());
       await this.app.db.setKv("modelDates", { items, at: this.at });
@@ -5190,7 +5362,7 @@ class ThumbCache {
             const blob = await Indexer.thumb(file);
             row = { id: rec.id, blob, side: S.thumb.side };
             await this.app.db.put("thumbs", row);
-          } catch {}
+          } catch (e) { console.debug('[Stillframe] ThumbCache.js: 無視したエラー', e); }
         }
       }
       return row?.blob ? this.remember(rec.id, URL.createObjectURL(row.blob)) : "";
@@ -5673,7 +5845,7 @@ class ReelHandoff {
     const list = items.slice(0, dest.max);
     const win = window.open("", "_blank");
     if (!win) throw new UserError(M.reelPopupBlocked);
-    try { win.document.title = dest.name; win.document.body.textContent = dest.opening; } catch {}
+    try { win.document.title = dest.name; win.document.body.textContent = dest.opening; } catch (e) { console.debug('[Stillframe] ReelHandoff.js: 無視したエラー', e); }
     try {
       const images = [];
       for (const [i, it] of list.entries()) {
@@ -5756,7 +5928,7 @@ class ComfyClient {
       const spec = info.required?.[key] || info.optional?.[key];
       if (Array.isArray(spec?.[0])) return spec[0];
       if (Array.isArray(spec?.[1]?.options)) return spec[1].options;
-    } catch {}
+    } catch (e) { console.debug('[Stillframe] ComfyClient.js: 無視したエラー', e); }
     return [];
   }
 
@@ -5968,11 +6140,11 @@ class ComfyClient {
         try {
           const msg = JSON.parse(ev.data);
           if (msg.type === "progress" && (!msg.data.prompt_id || msg.data.prompt_id === promptId)) onProgress?.(msg.data.value / msg.data.max);
-        } catch {}
+        } catch (e) { console.debug('[Stillframe] ComfyClient.js: 無視したエラー', e); }
       });
       socket.addEventListener("error", () => {});
-    } catch {}
-    return () => { try { socket?.close(); } catch {} };
+    } catch (e) { console.debug('[Stillframe] ComfyClient.js: 無視したエラー', e); }
+    return () => { try { socket?.close(); } catch (e) { console.debug('[Stillframe] ComfyClient.js: 無視したエラー', e); } };
   }
 
   freeVram() {
@@ -5985,7 +6157,7 @@ class ComfyClient {
 
   interrupt() {
     const body = JSON.stringify(this.current ? { prompt_id: this.current } : {});
-    return fetch(`${this.base}/interrupt`, { method: "POST", headers: { "Content-Type": "application/json" }, body }).catch(() => {});
+    return fetch(`${this.base}/interrupt`, { method: "POST", headers: { "Content-Type": "application/json" }, body }).catch((e) => { console.debug('[Stillframe] ComfyClient.js: 無視したエラー', e); });
   }
 }
 
@@ -6772,7 +6944,7 @@ class Gallery {
         c.memo ? h("p", { class: "card-memo", text: c.memo }) : null,
         h("div", { class: "job-actions" },
           h("button", { class: "mini", type: "button", text: C.open, onclick: () => app.compareDlg.open(c) }),
-          h("button", { class: "mini quiet danger", type: "button", text: C.remove, onclick: () => { if (confirm(fmt(C.removeConfirm, { title: c.title }))) app.removeCheck(c.id); } })));
+          h("button", { class: "mini quiet danger", type: "button", text: C.remove, onclick: async () => { if (await AppDialog.confirm(fmt(C.removeConfirm, { title: c.title }), { danger: true })) app.removeCheck(c.id); } })));
     }));
     this.paintCount();
     this.pruneSel();
@@ -6819,7 +6991,7 @@ class Gallery {
       const items = app.groups.items(g);
       all.push(...items);
       const post = h("button", { class: "mini", type: "button", text: G.post, disabled: !items.length, onclick: () => app.postToReel(items, g.title) });
-      const del = h("button", { class: "mini quiet danger", type: "button", text: G.remove, onclick: async () => { if (!confirm(fmt(G.removeConfirm, { title: g.title }))) return; await app.groups.remove(g.id); this.renderGrid(); } });
+      const del = h("button", { class: "mini quiet danger", type: "button", text: G.remove, onclick: async () => { if (!(await AppDialog.confirm(fmt(G.removeConfirm, { title: g.title }), { danger: true }))) return; await app.groups.remove(g.id); this.renderGrid(); } });
       cells.push(h("div", { class: "group-head", "data-group": g.id },
         h("span", { class: "group-kind", text: G.kinds[g.kind] || g.kind }),
         h("strong", { class: "clip", text: g.title }),
@@ -7421,7 +7593,7 @@ class RightPanel {
         btn(J.duplicate, () => R.duplicate(job.id).then(() => this.renderTab())),
         btn(J.reset, () => R.reset(job.id).then(() => this.renderTab()), !job.doneCount && job.status === "pending"),
         btn(J.toWork, () => app.restoreSnapshot(job.snap, job.name)),
-        h("button", { class: "mini quiet danger", type: "button", text: J.remove, disabled: busy, onclick: () => { if (confirm(fmt(J.removeConfirm, { name: job.name }))) R.remove(job.id).then(() => this.renderTab()); } })));
+        h("button", { class: "mini quiet danger", type: "button", text: J.remove, disabled: busy, onclick: async () => { if (await AppDialog.confirm(fmt(J.removeConfirm, { name: job.name }), { danger: true })) R.remove(job.id).then(() => this.renderTab()); } })));
   }
 
   select(tab, key) {
@@ -8175,7 +8347,7 @@ class CompareDialog {
   }
 
   static async ratio(img) {
-    await img.decode().catch(() => {});
+    await img.decode().catch((e) => { console.debug('[Stillframe] CompareDialog.js: 無視したエラー', e); });
     return img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1;
   }
 
@@ -9178,7 +9350,7 @@ class App {
   }
 
   saveUi() {
-    try { localStorage.setItem(S.uiKey, JSON.stringify(this.ui)); } catch {}
+    try { localStorage.setItem(S.uiKey, JSON.stringify(this.ui)); } catch (e) { console.debug('[Stillframe] App.js: 無視したエラー', e); }
   }
 
   rebuildGenIndex() {
@@ -9326,7 +9498,10 @@ class App {
     $("btn-interrupt-top").disabled = idle;
     $("queue-note").textContent = q.items.length ? fmt(M.genQueued, { n: q.items.length }) : "";
   }
-
+}
+// ===== App の続き: 接続・モデルと系統・プリセット =====
+// App クラスのメソッドを分けて書いたもの（this は App のインスタンス）。shared/js/Mixins.js の installMixins で App に足す。
+class AppModels {
   // CONNECTION
   makeClient() {
     return this.settings.backend === "comfy" ? new ComfyClient(this.settings.comfyUrl) : new ForgeClient(this.settings.url);
@@ -9549,7 +9724,7 @@ class App {
 
   async saveFamilySettings() {
     const r = this.resolver.resolve({ preset: false });
-    if (!confirm(fmt(M.confirmFamily, { family: r.family.name }))) return;
+    if (!(await AppDialog.confirm(fmt(M.confirmFamily, { family: r.family.name })))) return;
     const fam = r.family;
     const base = this.resolver.resolve({ preset: false, manual: false });
     const changed = Resolver.diff(r.values, base.values, r.sources);
@@ -9590,7 +9765,7 @@ class App {
   }
 
   async resetFamilies() {
-    if (!confirm(M.familyResetConfirm)) return;
+    if (!(await AppDialog.confirm(M.familyResetConfirm, { danger: true }))) return;
     await this.db.clear("families");
     this.families = clone(S.families).map((f, i) => ({ ...f, order: i }));
     await this.db.putMany("families", this.families);
@@ -9601,7 +9776,7 @@ class App {
   async resetFamily(id) {
     const fam = this.families.find((f) => f.id === id);
     const base = S.families.find((f) => f.id === id);
-    if (!fam || !base || !confirm(fmt(M.familyResetOneConfirm, { name: fam.name }))) return;
+    if (!fam || !base || !(await AppDialog.confirm(fmt(M.familyResetOneConfirm, { name: fam.name }), { danger: true }))) return;
     Object.assign(fam, clone(base), { order: fam.order });
     await this.db.put("families", fam);
     this.settingsDlg.refresh();
@@ -9651,7 +9826,7 @@ class App {
 
   async deletePreset(id) {
     const p = this.presets.get(id);
-    if (!p || !confirm(fmt(M.presetDeleteConfirm, { name: p.name }))) return;
+    if (!p || !(await AppDialog.confirm(fmt(M.presetDeleteConfirm, { name: p.name }), { danger: true }))) return;
     this.presets.delete(id);
     await this.db.del("presets", id);
     if (this.work.presetId === id) { this.work.presetId = ""; this.saveWork(); this.left.render(); }
@@ -9673,7 +9848,11 @@ class App {
     await this.db.put("modelSettings", ms);
     if (!quiet) this.refreshCards();
   }
-
+}
+installMixins(App, AppModels);
+// ===== App の続き: カード・役割・LoRA・文章AIと翻訳・差分 =====
+// App クラスのメソッドを分けて書いたもの（this は App のインスタンス）。shared/js/Mixins.js の installMixins で App に足す。
+class AppCards {
   // CARDS
   cardState(tab) {
     const all = this.settings.cards;
@@ -10050,7 +10229,11 @@ class App {
     await this.restore(item);
     this.variantDlg.open(item);
   }
-
+}
+installMixins(App, AppCards);
+// ===== App の続き: 生成キュー（一括ジョブ）・i2i とインペイント・比較と検証・スニペット・プロンプトの履歴・Prompt Reel =====
+// App クラスのメソッドを分けて書いたもの（this は App のインスタンス）。shared/js/Mixins.js の installMixins で App に足す。
+class AppQueue {
   // BATCH JOBS
   async addJobFromWork(form) {
     try {
@@ -10164,11 +10347,11 @@ class App {
     this.left.render();
   }
 
-  resetSection(sec) {
+  async resetSection(sec) {
     const w = this.work;
     if (sec === "i2i") { this.clearI2i(); return; }
     if (sec === "prompt") {
-      if (!confirm(M.resetPromptConfirm)) return;
+      if (!(await AppDialog.confirm(M.resetPromptConfirm, { danger: true }))) return;
       w.loras = [];
       this.applyModelPrompt(w.model, { reset: true, quiet: true });
     }
@@ -10383,13 +10566,17 @@ class App {
       this.status(fmt(M.motionSendFailed, { err: e.message || e }), "err");
     }
   }
-
+}
+installMixins(App, AppQueue);
+// ===== App の続き: 生成・作業の復元 =====
+// App クラスのメソッドを分けて書いたもの（this は App のインスタンス）。shared/js/Mixins.js の installMixins で App に足す。
+class AppGeneration {
   // GENERATION
   async enqueue() {
     try {
       await this.prepareWork();
       const job = await this.buildJob();
-      this.queue.add(job).catch(() => {});
+      this.queue.add(job).catch((e) => { console.debug('[Stillframe] App.js: 無視したエラー', e); });
     } catch (e) {
       this.phase("error");
       this.status(e.message, "err");
@@ -10660,7 +10847,11 @@ class App {
     this.refreshCards();
     this.status(fmt(M.restoredMeta, { name }) + (model ? "" : fmt(M.restoreMissingModel, { model: meta.model })), model ? "ok" : "warn");
   }
-
+}
+installMixins(App, AppGeneration);
+// ===== App の続き: 画像のフォルダとインデックス・プロジェクト・設定の書き出しと読み込み =====
+// App クラスのメソッドを分けて書いたもの（this は App のインスタンス）。shared/js/Mixins.js の installMixins で App に足す。
+class AppLibrary {
   // FOLDERS
   async pickFolder(primary) {
     if (!window.showDirectoryPicker) { this.status(M.folderUnsupported, "err"); return; }
@@ -10836,7 +11027,7 @@ class App {
   }
 
   async newProject() {
-    const name = prompt(M.projectName);
+    const name = await AppDialog.prompt(M.projectName);
     if (!name?.trim()) return;
     const p = { id: uid(), name: name.trim(), createdAt: Date.now(), note: "" };
     this.projects.set(p.id, p);
@@ -10849,7 +11040,7 @@ class App {
 
   async deleteProject(id) {
     const p = this.projects.get(id);
-    if (!p || !confirm(fmt(M.projectDeleteConfirm, { name: p.name }))) return;
+    if (!p || !(await AppDialog.confirm(fmt(M.projectDeleteConfirm, { name: p.name }), { danger: true }))) return;
     this.projects.delete(id);
     await this.db.del("projects", id);
     const changed = [...this.images.values()].filter((r) => r.projectId === id);
@@ -10924,6 +11115,7 @@ class App {
     this.settingsDlg.refresh();
   }
 }
+installMixins(App, AppLibrary);
 
 // ===== STILLFRAME: BOOT =====
 document.addEventListener("DOMContentLoaded", () => {

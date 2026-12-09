@@ -1345,6 +1345,7 @@ const USER_SETTINGS = {
     retryDays: 30,
   },
   defaultUrl: "http://127.0.0.1:7860",
+  // 案内の文に出すフォルダの場所の初期値（設定 →「フォルダ」で自分の場所に変えられる）
   defaultFolderHint: "D:\\StabilityMatrix-win-x64\\Data\\Images",
   defaultModelFolderHint: "D:\\StabilityMatrix-win-x64\\Data\\Models",
   pagesOrigin: "https://bighipadventure.github.io",
@@ -1388,7 +1389,7 @@ const USER_SETTINGS = {
   thumbSize: [56, 320, 110],
   seedMax: 4294967295,
   sizeStep: 8,
-  numberControl: { repeatDelayMs: 400, repeatMs: 70 },
+  numberControl: { repeatDelayMs: 400, repeatMs: 70, includeRanges: false },
   sidePanels: { left: [320, 640, 400], right: [280, 600, 360], centerMin: 360, splitterPx: 6 },
   panelWindow: {
     pollMs: 1000,
@@ -2029,7 +2030,7 @@ const USER_SETTINGS = {
       civitaiNote: "ハッシュが分かるモデル・LoRA を、少しずつ（1件ずつ間をあけて）CivitAI で調べます。調べた結果はこのブラウザにも保存し、同じハッシュは調べ直しません（見つからなかったものは {days} 日後にもう一度調べます）。",
       civitaiState: "調べ済み {done} 件・見つからなかった {miss} 件・待ち {queue} 件",
     },
-    folders: { lead: "生成した画像を読み込むフォルダです。主フォルダのほかに、フォルダを追加して一緒に表示できます。指定し直しても、星・タグ・プロジェクトは画像の中身で覚えているので、同じ画像が見つかれば引き継がれます。", primaryTitle: "① 主フォルダ", extraTitle: "② 追加のフォルダ", none: "まだ選んでいません。", hint: "{folder} を選んでください。", needGrant: "使用の許可が切れています", ok: "使用できます", count: "{n} 枚", modelTitle: "③ モデルのフォルダ", modelLead: "LoRA やモデルのファイルの更新日を読むフォルダです（画像AIからはファイルの日付が取れないため）。ファイルの中身は読まず、日付だけを見ます。", modelHint: "{folder} を選んでください。", modelNone: "まだ選んでいません（選ぶまでは、このアプリで初めて見つけた日を使います）。", modelCount: "{n} 個のファイル・{date} に読みました" },
+    folders: { hintTitle: "案内に出すフォルダの場所", hintLead: "説明の文に例として出すフォルダの場所です。自分の PC の場所に変えておくと、案内が読みやすくなります（フォルダのつなぎ方や保存先は変わりません）。空にすると初期値に戻ります。", hintImages: "画像の保存先", hintModels: "モデルの置き場所", lead: "生成した画像を読み込むフォルダです。主フォルダのほかに、フォルダを追加して一緒に表示できます。指定し直しても、星・タグ・プロジェクトは画像の中身で覚えているので、同じ画像が見つかれば引き継がれます。", primaryTitle: "① 主フォルダ", extraTitle: "② 追加のフォルダ", none: "まだ選んでいません。", hint: "{folder} を選んでください。", needGrant: "使用の許可が切れています", ok: "使用できます", count: "{n} 枚", modelTitle: "③ モデルのフォルダ", modelLead: "LoRA やモデルのファイルの更新日を読むフォルダです（画像AIからはファイルの日付が取れないため）。ファイルの中身は読まず、日付だけを見ます。", modelHint: "{folder} を選んでください。", modelNone: "まだ選んでいません（選ぶまでは、このアプリで初めて見つけた日を使います）。", modelCount: "{n} 個のファイル・{date} に読みました" },
     families: {
       lead: "モデルを選ぶと、系統（Anima・MOSS・Illustrious など）の基本の設定に、そのモデル用の上書きを重ねて使います。系統はモデルのファイル名から決まります（上から順に、パターンに合った最初の系統。パターンは正規表現で、空の系統は「どれにも合わないとき」に使います）。VAE・Text Encoder のパターンが空なら指定しません（モデル内蔵のものを使います）。プロンプトの初期値は、モデルごとに「設定を保存」したものがあればそちらを使います。初期値は目安です。使いながら直してください。",
       pattern: "ファイル名のパターン",
@@ -2168,7 +2169,10 @@ const USER_SETTINGS = {
     presetDeleteConfirm: "プリセット「{name}」を消しますか？",
     folderNone: "画像のフォルダをまだつないでいません。",
     folderNeedGrant: "画像のフォルダの使用の許可が切れています（ブラウザを開き直したときに必要です）。画面のどこかを押すと許可を求めます。Chrome の確認で「毎回許可」を選ぶと、次からは聞かれません。",
-    folderUnsupported: "このブラウザではフォルダを使えません。Chrome で開いてください。",
+    folderUnsupported: "このブラウザではフォルダを使えません。Chrome または Edge で開いてください。",
+    // Chrome・Edge 以外（Firefox・Safari など）で開いたとき、最初に1回だけ出す案内
+    browserUnsupportedTitle: "このブラウザでは一部の機能が使えません",
+    browserUnsupported: "Stillframe は、パソコンのフォルダを直接読み書きする機能（Chrome・Edge だけが対応）を使っています。このブラウザでは次のことができません。\n\n・画像のフォルダをつないで、作った画像を保存・一覧・ごみ箱へ移す\n・モデルのフォルダを読んで、モデルの情報を調べる\n\n画像の生成やプロンプトの編集はこのままでも使えます。すべての機能を使うには、Chrome または Edge で開いてください。",
     scanProgress: "{folder}: {k}/{n} 枚目を調べています…",
     scanFailed: "フォルダを読み込めませんでした: {err}",
     refreshedAll: "画像AIの一覧・画像のフォルダ・モデルのフォルダを読み直しました。",
@@ -2623,7 +2627,10 @@ class Listeners {
   }
 }
 
-// ===== NETWORK =====
+// ===== NETWORK（接続の確認。Still アプリ共通） =====
+// probe(url) は "ok"（つながった）/ "error"（つながったがエラーが返った。番号は Net.lastStatus）/ "cors"（動いているが、このページからの接続が許可されていない）/ "down"（つながらない）を返す。
+// message(state, line) はその説明。USER_SETTINGS.messages の probeOk / probeCors / probeDown / probeError を使う。
+// probeCorsFile があるアプリ（Stillmange）では、file:// で開いているとき、起動オプションの行（line。省略すると corsLine()）を入れた説明を出す。
 class Net {
   static async probe(url) {
     const timeout = USER_SETTINGS.probeTimeoutMs;
@@ -2641,9 +2648,30 @@ class Net {
     }
   }
 
-  static message(state) {
-    const origin = location.protocol.startsWith("http") ? location.origin : "file://";
-    return { ok: M.probeOk, cors: fmt(M.probeCors, { origin }), down: M.probeDown, error: fmt(M.probeError, { status: Net.lastStatus || "?" }) }[state];
+  // このページのオリジン（file:// で開いているときは null）
+  static pageOrigin() {
+    return location.protocol.startsWith("http") ? location.origin : null;
+  }
+
+  // 画像AIの起動オプションのうち、このページからの接続を許可する部分（USER_SETTINGS.backends[backend].cors / corsAny）
+  static corsLine(backend = USER_SETTINGS.defaultBackend) {
+    const b = USER_SETTINGS.backends?.[backend];
+    if (!b) return "";
+    const origin = this.pageOrigin();
+    return origin ? Net.fill(b.cors, { origin }) : b.corsAny;
+  }
+
+  static message(state, line) {
+    const m = USER_SETTINGS.messages;
+    const origin = this.pageOrigin();
+    const cors = !origin && m.probeCorsFile
+      ? Net.fill(m.probeCorsFile, { line: line ?? this.corsLine() })
+      : Net.fill(m.probeCors, { origin: origin || "file://" });
+    return { ok: m.probeOk, cors, down: m.probeDown, error: Net.fill(m.probeError, { status: Net.lastStatus || "?" }) }[state];
+  }
+
+  static fill(text, vars) {
+    return String(text ?? "").replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
   }
 }
 
@@ -3025,15 +3053,26 @@ class ModelPanel {
   }
 }
 
-// ===== NUMBER CONTROL (SLIDER + STEPPER + CLICK TO TYPE) =====
+// ===== 数値の入力（スライダー＋ステッパー＋数値を押すと手入力。Still アプリ共通） =====
+// ページ内の input[type=number]（設定によっては input[type=range] も）をすべて置き換える（あとから追加された欄も）。
+// 元の input は隠して残し、値の読み書きとイベント（input / change）はそのまま使えるようにする。
+// アプリごとの違いは USER_SETTINGS.numberControl で切り替える。
+//   repeatDelayMs / repeatMs … ＋−を押し続けたときに繰り返し始めるまでの時間と間隔
+//   includeRanges           … true なら input[type=range] も置き換え、data-slider-min / max が無い欄は min / max をスライダーの範囲にする
+//                              （Stillmange・Stillmotion は true、Stillframe・Stillsheet は false）
 class NumberControl {
+  static selector() {
+    return USER_SETTINGS.numberControl.includeRanges ? 'input[type="range"], input[type="number"]' : 'input[type="number"]';
+  }
+
   static watch(root) {
-    root.querySelectorAll('input[type="number"]').forEach((el) => this.enhance(el));
+    const sel = this.selector();
+    root.querySelectorAll(sel).forEach((el) => this.enhance(el));
     const obs = new MutationObserver((list) => {
       for (const rec of list) for (const node of rec.addedNodes) {
         if (node.nodeType !== 1) continue;
-        if (node.matches?.('input[type="number"]')) this.enhance(node);
-        node.querySelectorAll?.('input[type="number"]').forEach((el) => this.enhance(el));
+        if (node.matches?.(sel)) this.enhance(node);
+        node.querySelectorAll?.(sel).forEach((el) => this.enhance(el));
       }
     });
     obs.observe(root, { childList: true, subtree: true });
@@ -3050,25 +3089,46 @@ class NumberControl {
     return t.includes(".") ? t.split(".")[1].length : 0;
   }
 
+  // 置き換えた欄の要素は、欄と同じ document（別ウィンドウに出したパネルならそのウィンドウ）に作る
+  static make(doc, tag, cls, attrs = {}) {
+    const el = doc.createElement(tag);
+    el.className = cls;
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    return el;
+  }
+
   static enhance(src) {
     if (src.dataset.numctl || src.closest(".numctl")) return;
     src.dataset.numctl = "1";
     const cfg = USER_SETTINGS.numberControl;
-    const box = h("div", { class: "numctl" });
+    const fromMinMax = !!cfg.includeRanges;
+    const doc = src.ownerDocument;
+    const box = this.make(doc, "div", "numctl");
     src.replaceWith(box);
     src.classList.add("numctl-src");
-    const minus = h("button", { type: "button", class: "numctl-step dec", text: "−", "aria-label": "減らす" });
-    const plus = h("button", { type: "button", class: "numctl-step inc", text: "+", "aria-label": "増やす" });
-    const range = h("input", { type: "range", class: "numctl-range", tabindex: "-1" });
-    const val = h("button", { type: "button", class: "numctl-val", title: "クリックして数値を入力" });
+    const label = src.getAttribute("aria-label") || "";
+    const minus = this.make(doc, "button", "numctl-step dec", { type: "button", "aria-label": label ? `${label}を減らす` : "減らす" });
+    minus.textContent = "−";
+    const plus = this.make(doc, "button", "numctl-step inc", { type: "button", "aria-label": label ? `${label}を増やす` : "増やす" });
+    plus.textContent = "+";
+    const range = this.make(doc, "input", "numctl-range", { type: "range", tabindex: "-1", "aria-hidden": "true" });
+    range.dataset.numctl = "1";
+    const val = this.make(doc, "button", "numctl-val", { type: "button", title: "クリックして数値を入力" });
+    if (label) val.setAttribute("aria-label", `${label}（押すと入力できます）`);
     box.append(src, minus, range, plus, val);
+
     const proto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
     const read = () => proto.get.call(src);
-    const bounds = () => ({
-      min: this.num(src.getAttribute("min")), max: this.num(src.getAttribute("max")),
-      smin: this.num(src.dataset.sliderMin), smax: this.num(src.dataset.sliderMax),
-      step: this.num(src.getAttribute("step")) || 1,
-    });
+    const bounds = () => {
+      const min = this.num(src.getAttribute("min"));
+      const max = this.num(src.getAttribute("max"));
+      return {
+        min, max,
+        smin: this.num(src.dataset.sliderMin) ?? (fromMinMax ? min : null),
+        smax: this.num(src.dataset.sliderMax) ?? (fromMinMax ? max : null),
+        step: this.num(src.getAttribute("step")) || 1,
+      };
+    };
     const sync = () => {
       const b = bounds();
       const v = this.num(read());
@@ -3097,37 +3157,43 @@ class NumberControl {
       src.dispatchEvent(new Event("change", { bubbles: true }));
     };
     Object.defineProperty(src, "value", { configurable: true, get: read, set: (v) => { proto.set.call(src, v); sync(); } });
-    new MutationObserver(sync).observe(src, { attributes: true, attributeFilter: ["min", "max", "step", "disabled", "placeholder"] });
+    new MutationObserver(sync).observe(src, { attributes: true, attributeFilter: ["min", "max", "step", "disabled", "placeholder", "data-slider-min", "data-slider-max"] });
+
     const bump = (dir) => {
       const b = bounds();
       const cur = this.num(read()) ?? this.num(String(src.placeholder || "").match(/-?\d+(\.\d+)?/)?.[0]) ?? b.smin ?? b.min ?? 0;
       commit(Math.round((cur + dir * b.step) / b.step) * b.step);
     };
+    const win = doc.defaultView || window;
     for (const [btn, dir] of [[minus, -1], [plus, 1]]) {
       let timer = null;
+      // ボタンの外で指を離したり、ウィンドウが切り替わったりしても、繰り返しが止まらなくならないようにする
       const stop = () => {
         clearTimeout(timer); clearInterval(timer); timer = null;
-        window.removeEventListener("pointerup", stop);
-        window.removeEventListener("pointercancel", stop);
-        window.removeEventListener("blur", stop);
+        win.removeEventListener("pointerup", stop);
+        win.removeEventListener("pointercancel", stop);
+        win.removeEventListener("blur", stop);
       };
       const repeat = () => { if (!box.isConnected || src.disabled) stop(); else bump(dir); };
       btn.addEventListener("pointerdown", (e) => {
         if (e.button !== 0) return;
         e.preventDefault();
         stop();
-        window.addEventListener("pointerup", stop);
-        window.addEventListener("pointercancel", stop);
-        window.addEventListener("blur", stop);
+        win.addEventListener("pointerup", stop);
+        win.addEventListener("pointercancel", stop);
+        win.addEventListener("blur", stop);
         bump(dir);
         timer = setTimeout(() => { timer = setInterval(repeat, cfg.repeatMs); }, cfg.repeatDelayMs);
       });
       ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => btn.addEventListener(ev, stop));
+      btn.addEventListener("click", (e) => e.preventDefault());
       btn.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); bump(dir); } });
     }
     range.addEventListener("input", () => commit(Number(range.value)));
-    val.addEventListener("click", () => {
-      const edit = h("input", { type: "text", class: "numctl-edit", inputmode: "decimal", value: read(), "aria-label": "数値を入力" });
+    val.addEventListener("click", (e) => {
+      e.preventDefault();
+      const edit = this.make(doc, "input", "numctl-edit", { type: "text", inputmode: "decimal", "aria-label": `${label || "数値"}を入力` });
+      edit.value = read();
       let done = false;
       const finish = (ok) => {
         if (done) return;
@@ -3140,9 +3206,10 @@ class NumberControl {
         }
         sync();
       };
-      edit.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") { e.preventDefault(); finish(true); }
-        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+      edit.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") { ev.preventDefault(); finish(true); }
+        else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); finish(false); }
+        else if (ev.key === "ArrowUp" || ev.key === "ArrowDown") { ev.preventDefault(); finish(true); bump(ev.key === "ArrowUp" ? 1 : -1); }
       });
       edit.addEventListener("blur", () => finish(true));
       val.replaceWith(edit);
@@ -3728,10 +3795,49 @@ function numText(v) {
   return Number.isFinite(Number(v)) ? String(Number(Number(v).toFixed(3))) : String(v ?? "");
 }
 
-// ===== STILLFRAME: PNG SIGNATURE =====
+// ===== PNG の判定と、テキスト（iTXt）の書き込み（Still アプリ共通。withText は ZipWriter.crc32 を使う） =====
 class PngText {
   static isPng(bytes) {
     return [137, 80, 78, 71, 13, 10, 26, 10].every((b, i) => bytes[i] === b);
+  }
+
+  static chunk(type, data) {
+    const out = new Uint8Array(12 + data.length);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, data.length);
+    out.set([...type].map((c) => c.charCodeAt(0)), 4);
+    out.set(data, 8);
+    view.setUint32(8 + data.length, ZipWriter.crc32(out.subarray(4, 8 + data.length)));
+    return out;
+  }
+
+  static withText(bytes, key, text) {
+    const enc = new TextEncoder();
+    const keyBytes = enc.encode(key);
+    const body = enc.encode(text);
+    const data = new Uint8Array(keyBytes.length + 5 + body.length);
+    data.set(keyBytes, 0);
+    data.set(body, keyBytes.length + 5);
+    const itxt = this.chunk("iTXt", data);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const parts = [bytes.subarray(0, 8)];
+    let pos = 8, inserted = false;
+    while (pos + 8 <= bytes.length) {
+      const length = view.getUint32(pos);
+      const type = String.fromCharCode(...bytes.subarray(pos + 4, pos + 8));
+      const whole = bytes.subarray(pos, pos + 12 + length);
+      const isText = type === "tEXt" || type === "iTXt" || type === "zTXt";
+      const sameKey = isText && String.fromCharCode(...bytes.subarray(pos + 8, pos + 8 + Math.min(length, 80))).split("\u0000")[0] === key;
+      if (!sameKey) parts.push(whole);
+      if (type === "IHDR" && !inserted) { parts.push(itxt); inserted = true; }
+      if (type === "IEND") break;
+      pos += 12 + length;
+    }
+    const total = parts.reduce((n, p) => n + p.length, 0);
+    const out = new Uint8Array(total);
+    let off = 0;
+    for (const p of parts) { out.set(p, off); off += p.length; }
+    return out;
   }
 }
 
@@ -5907,29 +6013,140 @@ class Inputs {
   }
 }
 
-// ===== STILLFRAME: COMFYUI BACKEND (FAMILY WORKFLOWS) =====
-class ComfyClient {
+// ===== ComfyUI とのやりとりの土台（Still アプリ共通） =====
+// 各アプリの ComfyClient はこれを継承し、ワークフローの組み立てと結果の受け取り方だけを自分で持つ。
+// ここにあるのは、どのアプリでも同じ通信の部分だけ:
+//   inputList   … ノードの選択肢（モデル名の一覧など）を読む
+//   queue       … ワークフローを送って prompt_id を受け取る
+//   run         … 送ってから、終わるまで待つ（進み具合は onProgress(0〜1)）。終わった記録（history の1件）を onEntry に渡し、その戻り値を返す
+//   outputImages / view … 記録から画像の一覧を取り出す / 画像を受け取る
+//   watch / freeVram / restoreVram / interrupt
+// エラーの文面と種類はアプリごとに違うので、errorText(kind, vars) と fail(text) を上書きして変える。
+//   kind: "rejected"（{status}, {text}）/ "failed"（{err}）/ "noImage"
+class ComfyBase {
   constructor(url) {
     this.base = String(url || "").replace(/\/+$/, "");
     this.clientId = uid() + uid();
-    this.forge = null;
-    this.lists = null;
     this.current = null;
-    this.loraFiles = new Map();
   }
 
-  get kind() { return "comfy"; }
   get probeUrl() { return `${this.base}/system_stats`; }
+
+  errorText(kind, vars = {}) {
+    if (kind === "rejected") return `ComfyUI がワークフローを受け付けませんでした（${vars.status}）: ${vars.text}`;
+    if (kind === "failed") return `ComfyUI の実行中にエラー: ${vars.err || "不明"}`;
+    return "画像が返ってきませんでした。";
+  }
+
+  fail(text) {
+    return new Error(text);
+  }
 
   async inputList(classType, key) {
     try {
-      const res = await fetch(`${this.base}/object_info/${encodeURIComponent(classType)}`, { signal: AbortSignal.timeout(S.listTimeoutMs) });
+      const res = await fetch(`${this.base}/object_info/${encodeURIComponent(classType)}`, { signal: AbortSignal.timeout(USER_SETTINGS.listTimeoutMs) });
       const info = (await res.json())[classType]?.input || {};
       const spec = info.required?.[key] || info.optional?.[key];
       if (Array.isArray(spec?.[0])) return spec[0];
       if (Array.isArray(spec?.[1]?.options)) return spec[1].options;
-    } catch (e) { console.debug('[Stillframe] ComfyClient.js: 無視したエラー', e); }
+    } catch (e) { console.debug('[Still] ComfyBase.js: 無視したエラー', e); }
     return [];
+  }
+
+  async queue(graph, signal) {
+    const res = await fetch(`${this.base}/prompt`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: graph, client_id: this.clientId }), signal,
+    });
+    if (!res.ok) throw this.fail(this.errorText("rejected", { status: res.status, text: (await res.text()).slice(0, 600) }));
+    return (await res.json()).prompt_id;
+  }
+
+  async run(graph, { signal, onProgress } = {}, onEntry) {
+    const promptId = await this.queue(graph, signal);
+    this.current = promptId;
+    const stop = this.watch(promptId, onProgress);
+    try {
+      for (;;) {
+        if (signal?.aborted) throw new DOMException("aborted", "AbortError");
+        const hist = await (await fetch(`${this.base}/history/${promptId}`, { signal })).json();
+        const entry = hist[promptId];
+        if (entry) {
+          if (entry.status?.status_str === "error") {
+            const err = (entry.status.messages || []).find((m) => m[0] === "execution_error");
+            throw this.fail(this.errorText("failed", { err: err?.[1]?.exception_message || "" }));
+          }
+          return await onEntry(entry);
+        }
+        await sleep(USER_SETTINGS.pollIntervalMs);
+      }
+    } finally {
+      stop();
+      this.current = null;
+    }
+  }
+
+  // 記録の中の画像（outputOnly なら type が output のものだけ）。1枚も無ければエラー
+  outputImages(entry, { outputOnly = false } = {}) {
+    let images = Object.values(entry.outputs || {}).flatMap((o) => o.images || []);
+    if (outputOnly) images = images.filter((x) => (x.type || "output") === "output");
+    if (!images.length) throw this.fail(this.errorText("noImage"));
+    return images;
+  }
+
+  async view(info, signal) {
+    const q = new URLSearchParams({ filename: info.filename, subfolder: info.subfolder || "", type: info.type || "output" });
+    return (await fetch(`${this.base}/view?${q}`, { signal })).blob();
+  }
+
+  watch(promptId, onProgress) {
+    let socket;
+    try {
+      socket = new WebSocket(`${this.base.replace(/^http/, "ws")}/ws?clientId=${this.clientId}`);
+      socket.addEventListener("message", (ev) => {
+        if (typeof ev.data !== "string") return;
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === "progress" && (!msg.data.prompt_id || msg.data.prompt_id === promptId)) onProgress?.(msg.data.value / msg.data.max);
+        } catch (e) { console.debug('[Still] ComfyBase.js: 無視したエラー', e); }
+      });
+      socket.addEventListener("error", () => {});
+    } catch (e) { console.debug('[Still] ComfyBase.js: 無視したエラー', e); }
+    return () => { try { socket?.close(); } catch (e) { console.debug('[Still] ComfyBase.js: 無視したエラー', e); } };
+  }
+
+  freeVram() {
+    return fetch(`${this.base}/free`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ unload_models: true, free_memory: true }), signal: AbortSignal.timeout(USER_SETTINGS.listTimeoutMs) }).then((r) => r.ok).catch(() => false);
+  }
+
+  restoreVram() {
+    return Promise.resolve(true);
+  }
+
+  interrupt() {
+    const body = JSON.stringify(this.current ? { prompt_id: this.current } : {});
+    return fetch(`${this.base}/interrupt`, { method: "POST", headers: { "Content-Type": "application/json" }, body }).catch((e) => { console.debug('[Still] ComfyBase.js: 無視したエラー', e); });
+  }
+}
+// ===== STILLFRAME: COMFYUI BACKEND (FAMILY WORKFLOWS) =====
+class ComfyClient extends ComfyBase {
+  constructor(url) {
+    super(url);
+    this.forge = null;
+    this.lists = null;
+    this.loraFiles = new Map();
+  }
+
+  get kind() { return "comfy"; }
+
+  errorText(kind, vars = {}) {
+    if (kind === "rejected") return fmt(M.comfyRejected, vars);
+    if (kind === "failed") return fmt(M.comfyError, { err: vars.err || "-" });
+    return M.noImage;
+  }
+
+  fail(text) {
+    return new UserError(text);
   }
 
   loadLists() {
@@ -6094,70 +6311,15 @@ class ComfyClient {
     const out = [];
     for (let k = 0; k < runs; k++) {
       const seed = Number(p.seed) >= 0 ? Number(p.seed) + k * (p.batch_size || 1) : Math.floor(Math.random() * S.variants.seedMax);
-      const res = await fetch(`${this.base}/prompt`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: await this.graph(p, seed), client_id: this.clientId }), signal,
-      });
-      if (!res.ok) throw new UserError(fmt(M.comfyRejected, { status: res.status, text: (await res.text()).slice(0, 600) }));
-      const promptId = (await res.json()).prompt_id;
-      this.current = promptId;
-      const stop = this.watch(promptId, (v) => onProgress?.((k + v) / runs, 0));
-      try {
-        for (;;) {
-          if (signal?.aborted) throw new DOMException("aborted", "AbortError");
-          const hist = await (await fetch(`${this.base}/history/${promptId}`, { signal })).json();
-          const entry = hist[promptId];
-          if (entry) {
-            if (entry.status?.status_str === "error") {
-              const err = (entry.status.messages || []).find((m) => m[0] === "execution_error");
-              throw new UserError(fmt(M.comfyError, { err: err?.[1]?.exception_message || "-" }));
-            }
-            const images = Object.values(entry.outputs || {}).flatMap((o) => o.images || []).filter((x) => (x.type || "output") === "output");
-            if (!images.length) throw new UserError(M.noImage);
-            for (const [i, info] of images.entries()) {
-              const q = new URLSearchParams({ filename: info.filename, subfolder: info.subfolder || "", type: info.type || "output" });
-              const blob = await (await fetch(`${this.base}/view?${q}`, { signal })).blob();
-              out.push({ blob, seed: seed + i, infotext: ComfyClient.infotext(p, seed + i, { w: p.width, h: p.height }), file: info.filename });
-            }
-            break;
-          }
-          await sleep(S.pollIntervalMs);
+      const graph = await this.graph(p, seed);
+      await this.run(graph, { signal, onProgress: (v) => onProgress?.((k + v) / runs, 0) }, async (entry) => {
+        for (const [i, info] of this.outputImages(entry, { outputOnly: true }).entries()) {
+          const blob = await this.view(info, signal);
+          out.push({ blob, seed: seed + i, infotext: ComfyClient.infotext(p, seed + i, { w: p.width, h: p.height }), file: info.filename });
         }
-      } finally {
-        stop();
-        this.current = null;
-      }
+      });
     }
     return out;
-  }
-
-  watch(promptId, onProgress) {
-    let socket;
-    try {
-      socket = new WebSocket(`${this.base.replace(/^http/, "ws")}/ws?clientId=${this.clientId}`);
-      socket.addEventListener("message", (ev) => {
-        if (typeof ev.data !== "string") return;
-        try {
-          const msg = JSON.parse(ev.data);
-          if (msg.type === "progress" && (!msg.data.prompt_id || msg.data.prompt_id === promptId)) onProgress?.(msg.data.value / msg.data.max);
-        } catch (e) { console.debug('[Stillframe] ComfyClient.js: 無視したエラー', e); }
-      });
-      socket.addEventListener("error", () => {});
-    } catch (e) { console.debug('[Stillframe] ComfyClient.js: 無視したエラー', e); }
-    return () => { try { socket?.close(); } catch (e) { console.debug('[Stillframe] ComfyClient.js: 無視したエラー', e); } };
-  }
-
-  freeVram() {
-    return fetch(`${this.base}/free`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ unload_models: true, free_memory: true }), signal: AbortSignal.timeout(S.listTimeoutMs) }).then((r) => r.ok).catch(() => false);
-  }
-
-  restoreVram() {
-    return Promise.resolve(true);
-  }
-
-  interrupt() {
-    const body = JSON.stringify(this.current ? { prompt_id: this.current } : {});
-    return fetch(`${this.base}/interrupt`, { method: "POST", headers: { "Content-Type": "application/json" }, body }).catch((e) => { console.debug('[Stillframe] ComfyClient.js: 無視したエラー', e); });
   }
 }
 
@@ -7358,7 +7520,7 @@ class Cards {
     const mf = app.modelFiles;
     const needFolder = withFolderNote && st.sort === "added" && !(mf.folder && mf.granted);
     const folderNote = needFolder ? h("div", { class: "msg warn card-folder-note" },
-      h("span", { text: mf.folder ? L.cardAddedNoGrant : fmt(L.cardAddedNoFolder, { folder: S.defaultModelFolderHint }) }),
+      h("span", { text: mf.folder ? L.cardAddedNoGrant : fmt(L.cardAddedNoFolder, { folder: app.modelFolderHint() }) }),
       h("button", { class: "mini", type: "button", "data-model-folder": "", text: mf.folder ? L.folderGrant : L.modelFolderPick, onclick: async () => { await (mf.folder ? app.grantModelFolder() : app.pickModelFolder()); onSort(); } })) : null;
     return h("div", { class: "lora-tools" }, search, filters, h("div", { class: "sort-row" }, sort, dirs), folderNote);
   }
@@ -8605,7 +8767,7 @@ class PickDialog {
   goneChip(listBox) {
     const app = this.app, P = L.pick, st = app.cardState("pick-lora");
     const ok = app.modelFiles.count > 0;
-    const b = h("button", { class: "chip", type: "button", "data-hide-gone": "", text: P.hideGone, "aria-pressed": String(!!st.hideGone && ok), disabled: !ok, title: ok ? fmt(P.hideGoneTitle, { folder: app.modelFiles.folder?.name || S.defaultModelFolderHint }) : P.hideGoneNoFolder });
+    const b = h("button", { class: "chip", type: "button", "data-hide-gone": "", text: P.hideGone, "aria-pressed": String(!!st.hideGone && ok), disabled: !ok, title: ok ? fmt(P.hideGoneTitle, { folder: app.modelFiles.folder?.name || app.modelFolderHint() }) : P.hideGoneNoFolder });
     b.addEventListener("click", () => {
       st.hideGone = !st.hideGone;
       b.setAttribute("aria-pressed", String(st.hideGone));
@@ -8910,7 +9072,7 @@ class SettingsDialog {
       h("p", { class: "lead", text: P.lead }),
       this.card(P.access.title, h("p", { class: "note", text: P.access.note })),
       this.card(P.cors.title, h("p", { class: "note", text: fmt(P.cors.note, { zip: S.corsZipFolder, ping }) })),
-      this.card(P.folder.title, h("p", { class: "note", text: fmt(P.folder.note, { folder: S.defaultFolderHint }) }),
+      this.card(P.folder.title, h("p", { class: "note", text: fmt(P.folder.note, { folder: app.folderHint() }) }),
         h("div", { class: "row" }, h("button", { class: "primary", text: app.folders.has("primary") ? L.folderRepick : L.folderPick, onclick: () => app.pickFolder(true) }))),
       this.card(P.test.title, h("div", { class: "row" }, h("button", { class: "primary", text: L.guideTest, onclick: async () => {
         setMsg(msg, M.probing);
@@ -8949,7 +9111,7 @@ class SettingsDialog {
             setMsg(msg, [Net.message(state), cors ? fmt(M.corsPing, { version: cors.version, server: cors.server }) : ""].filter(Boolean).join("\n"), state === "ok" ? "ok" : "err");
           } }),
           h("button", { text: L.reloadLists, onclick: () => app.loadResources(msg) })),
-        h("p", { class: "note", text: fmt(P.saved, { folder: S.defaultFolderHint }) }),
+        h("p", { class: "note", text: fmt(P.saved, { folder: app.folderHint() }) }),
         msg),
       this.card(P.modelTitle, app.left.modelPanel()),
     ];
@@ -8971,7 +9133,7 @@ class SettingsDialog {
       h("p", { class: "lead", text: P.lead }),
       this.card(P.primaryTitle,
         primary ? line(primary, false) : h("p", { class: "note keep", text: P.none }),
-        h("p", { class: "note", text: fmt(P.hint, { folder: S.defaultFolderHint }) }),
+        h("p", { class: "note", text: fmt(P.hint, { folder: app.folderHint() }) }),
         h("div", { class: "row" },
           h("button", { class: "primary", text: primary ? L.folderRepick : L.folderPick, onclick: () => app.pickFolder(true) }),
           h("button", { text: L.folderRescan, disabled: !app.folders.size, onclick: () => app.rescan() }))),
@@ -8986,11 +9148,28 @@ class SettingsDialog {
             mf.granted ? null : h("button", { class: "mini", text: L.folderGrant, onclick: () => app.grantModelFolder() }),
             h("button", { class: "mini quiet danger", text: L.modelFolderForget, onclick: () => app.forgetModelFolder() })))
           : h("p", { class: "note keep", text: P.modelNone }),
-        h("p", { class: "note", text: fmt(P.modelHint, { folder: S.defaultModelFolderHint }) }),
+        h("p", { class: "note", text: fmt(P.modelHint, { folder: app.modelFolderHint() }) }),
         h("div", { class: "row" },
           h("button", { text: mf.folder ? L.modelFolderRepick : L.modelFolderPick, onclick: () => app.pickModelFolder() }),
           h("button", { text: L.modelFolderRescan, disabled: !mf.granted, onclick: () => app.rescanModelFolder() }))),
+      this.card(P.hintTitle,
+        h("p", { class: "note", text: P.hintLead }),
+        Form.field(P.hintImages, this.hintInput("folderHint", S.defaultFolderHint)),
+        Form.field(P.hintModels, this.hintInput("modelFolderHint", S.defaultModelFolderHint))),
     ];
+  }
+
+  // 案内に出すフォルダの場所の入力欄（空なら初期値に戻す）
+  hintInput(key, fallback) {
+    const app = this.app;
+    const input = h("input", { type: "text", spellcheck: "false", value: app.settings[key] || fallback, placeholder: fallback });
+    input.addEventListener("change", () => {
+      const v = input.value.trim();
+      app.settings[key] = v && v !== fallback ? v : "";
+      input.value = app.settings[key] || fallback;
+      app.saveSettings();
+    });
+    return input;
   }
 
   familiesPane() {
@@ -9271,11 +9450,20 @@ class App {
     this.modelFiles.connect(false).then((ok) => { if (ok) this.refreshCards(); });
     if (Date.now() - this.reel.at > S.reel.refreshMs) this.loadReel();
     this.queueCivitai();
+    const notice = this.browserNotice();
     if (!this.settings.seenGuide) {
       this.settings.seenGuide = true;
       this.saveSettings();
-      this.settingsDlg.open("guide");
+      notice.then(() => this.settingsDlg.open("guide"));
     }
+  }
+
+  // Chrome・Edge 以外で開いたとき、フォルダの機能が使えないことを最初の1回だけ知らせる（画面上部の帯は毎回出る）
+  async browserNotice() {
+    if (window.showDirectoryPicker || this.ui.browserNoticeSeen) return;
+    this.ui.browserNoticeSeen = true;
+    this.saveUi();
+    await AppDialog.alert(M.browserUnsupported, { title: M.browserUnsupportedTitle });
   }
 
   destroy() {
@@ -9344,6 +9532,10 @@ class App {
     for (const p of await db.all("paths")) this.paths.set(p.key, p);
     this.rebuildGenIndex();
   }
+
+  // 案内の文に出すフォルダの場所（設定 →「フォルダ」で変えられる。空なら初期値）
+  folderHint() { return this.settings.folderHint || S.defaultFolderHint; }
+  modelFolderHint() { return this.settings.modelFolderHint || S.defaultModelFolderHint; }
 
   loadUi() {
     try { return JSON.parse(localStorage.getItem(S.uiKey) || "{}") || {}; } catch { return {}; }

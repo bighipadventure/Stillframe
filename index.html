@@ -866,7 +866,9 @@ dialog.dlg-s.big { height: auto; }
 .job-meta { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
 .job-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .job-actions .danger { margin-left: auto; }
-.group-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 10px 2px 4px; border-bottom: 1px solid var(--line); min-width: 0; }
+/* ジョブ・微差分ごとの見出し。前のジョブの画像と離し、色の帯で区切りがひと目で分かるようにする */
+.group-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-top: 18px; padding: 8px 10px; border-left: 4px solid var(--accent); border-radius: var(--radius-s); background: var(--surface-2); box-shadow: inset 0 -1px 0 var(--line-strong); min-width: 0; }
+.group-tools + .group-head { margin-top: 4px; }
 .group-head strong { flex: 1; min-width: 0; font-size: 13px; }
 .group-kind { flex: none; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--chip); }
 .group-meta { flex: none; font-size: 12px; color: var(--muted); }
@@ -1028,6 +1030,8 @@ body.no-help :is(.note:not(.keep), .lead, .mp-note, .mp-status:not(.off)):not(#s
 .pick-item { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px; border-radius: var(--radius-xs); cursor: pointer; font-size: 12px; }
 .pick-item:hover { background: var(--control); }
 .pick-item > .clip { flex: 1; min-width: 0; }
+.pick-item .card-warn { position: static; flex: none; }
+.pick-item.missing > .clip { opacity: .6; }
 .pick-check { flex: none; }
 .pick-item.sel, .pick-item.sel:hover { background: var(--accent-soft); color: var(--on-accent-soft); font-weight: 600; }
 .pick-item:focus-visible { outline: none; }
@@ -1238,8 +1242,8 @@ const USER_SETTINGS = {
     sliderMax: 1.5,
     weight: "強さ",
     title: "モデル",
-    reload: "一覧を読み込む",
-    reloadTitle: "接続先にあるモデル・VAE・Text Encoder・LoRA の一覧を読み込み直します",
+    reload: "一覧を読み直す",
+    reloadTitle: "画像AIにフォルダを見直させてから、モデル・VAE・Text Encoder・LoRA の一覧を読み直します",
     reset: "初期設定に戻す",
     resetWorkflow: "ワークフローの値に戻す",
     resetTitle: "基準の設定に戻します",
@@ -1247,7 +1251,7 @@ const USER_SETTINGS = {
     resetMossTitle: "MOSS 用の Checkpoint・VAE・Text Encoder を空欄（Forge で選んでいるもの）に戻し、LoRA を外します",
     resetImageTitle: "Checkpoint を接続先で選んでいるもの、VAE・Text Encoder を Checkpoint 内蔵のものに戻し、LoRA を外します",
     loaded: "接続先（{source}）にあるファイルから選びます。選んだものは覚えていて、次に開いたときも使います。",
-    offline: "接続先（{source}）の一覧をまだ読み込めていません。接続してから「一覧を読み込む」を押してください。",
+    offline: "接続先（{source}）の一覧をまだ読み込めていません。接続してから「一覧を読み直す」を押してください。",
     notLoaded: "（一覧を読み込んでいません）",
     missingItem: "{name}（接続先にありません）",
     missingNote: "「{name}」は接続先にありません。一覧から選び直してください。",
@@ -1472,7 +1476,7 @@ const USER_SETTINGS = {
   },
   jobs: { templates: [["model", "Checkpoint"], ["lora", "LoRA"], ["weight", "LoRA の重み"]], seedPolicies: [["fixed", "固定（毎回同じ seed）"], ["sequential", "連番（1枚ごとに +1）"], ["random", "ランダム"]], speedSamples: 5 },
   motion: { appUrl: "https://bighipadventure.github.io/Stillmotion/", appName: "Stillmotion", importName: "stillframe", maxImages: 1 },
-  handoff: { db: "stillmotion-handoff", store: "videos", importName: "stillframe", keyPrefix: "sf", format: "stillframe-share", tags: ["Stillframe"], maxImages: 20 },
+  handoff: { db: "stillmotion-handoff", store: "videos", importName: "stillframe", keyPrefix: "sf", format: "stillframe-share", tags: [], maxImages: 20 },
   comfy: {
     defaultUrl: "http://127.0.0.1:8188",
     unetPrefix: "unet/",
@@ -1645,9 +1649,6 @@ const USER_SETTINGS = {
       buttonTitle: "使った画像や情報を見ながら選びます",
       title: { model: "Checkpoint を選ぶ", lora: "LoRA を選ぶ" },
       fav: "{name} をお気に入りにする／外す",
-      hideGone: "フォルダに無いものを隠す",
-      hideGoneTitle: "モデルのフォルダ（{folder}）に LoRA のファイルが見つからないものを一覧から隠します",
-      hideGoneNoFolder: "設定の「フォルダ」でモデルのフォルダを選ぶと使えます",
       kind: { model: "モデル", lora: "LoRA" },
       search: "名前で探す",
       decide: "決定",
@@ -1713,7 +1714,7 @@ const USER_SETTINGS = {
     shiftNote: "Anima・MOSS など、Shift を使うモデルだけに効きます（SDXL 系では使われません）。空欄のときは画像AIの既定の値です。Hires.fix の2回目にも同じ値を使います。",
     url: "URL",
     probe: "接続テスト",
-    reloadLists: "モデル・LoRA の一覧を読み直す",
+    reloadLists: "一覧を読み直す",
     guideTest: "いまの設定で接続を確認",
     search: "プロンプト・ファイル名・タグで探す",
     allModels: "すべてのモデル",
@@ -1824,6 +1825,7 @@ const USER_SETTINGS = {
       tplWeightLabel: "重み",
       tplWeights: "重み（カンマ区切り）",
       tplCreate: "ジョブを作る",
+      tplSeedRandom: "ランダム（どのジョブも同じ seed の並び）",
       tplModelName: "比較: {name}",
       tplLoraName: "比較: {name}",
       tplSwapName: "比較: {from} → {name}",
@@ -2159,7 +2161,7 @@ const USER_SETTINGS = {
     genInterrupted: "中断しました。",
     imageError: "画像AIがエラーを返しました（{status}）。Forge Neo のログで原因を確かめてください。\n{text}",
     noImage: "画像AIから画像が返ってきませんでした。Forge Neo の画面やログにエラーが出ていないか確かめてください。",
-    moduleMissing: "「{family}」系統のモデルには {role}（{hint} など）が必要ですが、Forge Neo の一覧に見つかりません。{folder} フォルダに入れてから、左の「モデル」の「一覧を読み込む」を押してください。",
+    moduleMissing: "「{family}」系統のモデルには {role}（{hint} など）が必要ですが、Forge Neo の一覧に見つかりません。{folder} フォルダに入れてから、左の「モデル」の「一覧を読み直す」を押してください。",
     moduleManualMissing: "選んだ {role}「{name}」が Forge Neo の一覧にありません。左の「モデル」で選び直してください。",
     moduleNotNeo: "「{family}」系統のモデルには VAE・Text Encoder の指定が必要ですが、接続先が Forge Neo ではないため指定できません。",
     moduleOk: "VAE: {vae}・Text Encoder: {te}",
@@ -2215,7 +2217,7 @@ const USER_SETTINGS = {
     tplSwapNone: "差し替える LoRA を選んでください（生成欄で使っている LoRA から選びます）。",
     familiesUpdated: "系統の初期値を新しくしました（追加した系統はそのまま）。",
     loraNone: "LoRA がありません。Forge Neo につないで「一覧を読み直す」を押してください。",
-    modelNone: "モデルがありません。Forge Neo につないで「一覧を読み込む」を押してください。",
+    modelNone: "モデルがありません。Forge Neo につないで「一覧を読み直す」を押してください。",
     presetNone: "プリセットはまだありません。上の欄に名前を入れて保存してください。",
     cardNoHit: "条件に合うものがありません。",
     noDetail: "画像を押すと、ここに詳細が出ます。",
@@ -5874,12 +5876,12 @@ class JobRunner {
     return this.app.db.put("jobs", job);
   }
 
-  async add(snap, { name, count, seedPolicy }) {
+  async add(snap, { name, count, seedPolicy, shared = false }) {
     const seed = Number(snap.seed) >= 0 ? Number(snap.seed) : Math.floor(Math.random() * S.variants.seedMax);
     const job = {
       id: uid(), name: name || fmt(L.jobs.defaultName, { n: this.jobs.length + 1 }), enabled: true,
       order: this.jobs.length ? Math.max(...this.jobs.map((j) => j.order)) + 1 : 0,
-      snap: { ...clone(snap), batchSize: 1, batchCount: 1 }, count, unit: count, seedPolicy, baseSeed: seed,
+      snap: { ...clone(snap), batchSize: 1, batchCount: 1 }, count, unit: count, seedPolicy, baseSeed: seed, shared,
       status: "pending", doneCount: 0, errors: [], seeds: [], createdAt: Date.now(),
     };
     this.jobs.push(job);
@@ -5931,10 +5933,19 @@ class JobRunner {
     await this.app.db.del("jobs", id);
   }
 
+  // shared のジョブ（比較用にまとめて作ったもの）は、ランダムでも baseSeed と何枚目かから seed を決める
+  // （同じ baseSeed のジョブどうしは同じ seed の並びになるので、Checkpoint・LoRA だけの違いを見比べられる）
   seedFor(job, i) {
-    if (job.seedPolicy === "random") return -1;
+    if (job.seedPolicy === "random") return job.shared ? JobRunner.mixSeed(job.baseSeed, i) : -1;
     if (job.seedPolicy === "sequential") return (job.baseSeed + i) % S.variants.seedMax;
     return job.baseSeed;
+  }
+
+  static mixSeed(base, i) {
+    let x = (Math.imul(Number(base) >>> 0, 0x9e3779b1) ^ Math.imul(i + 1, 0x85ebca6b)) >>> 0;
+    x = Math.imul(x ^ (x >>> 16), 0x7feb352d) >>> 0;
+    x = Math.imul(x ^ (x >>> 15), 0x846ca68b) >>> 0;
+    return ((x ^ (x >>> 16)) >>> 0) % S.variants.seedMax;
   }
 
   todo() {
@@ -7244,7 +7255,9 @@ class Gallery {
     const all = [];
     const alive = new Set();
     for (const g of groups) {
-      const items = app.groups.items(g);
+      // 同じ画像が複数のジョブ・微差分に入る（元画像など）ので、並びの中の位置ごとに別の key を付ける。
+      // 同じ key が2か所にあると、詳細の ◀▶ や選択が最初の1つに戻ってしまう。元の key は origKey に残す
+      const items = app.groups.items(g).map((it, n) => ({ ...it, origKey: it.key, key: `g:${g.id}:${n}` }));
       all.push(...items);
       const post = h("button", { class: "mini", type: "button", text: G.post, disabled: !items.length, onclick: () => app.postToReel(items, g.title) });
       const del = h("button", { class: "mini quiet danger", type: "button", text: G.remove, onclick: async () => { if (!(await AppDialog.confirm(fmt(G.removeConfirm, { title: g.title }), { danger: true }))) return; await app.groups.remove(g.id); this.renderGrid(); } });
@@ -7795,7 +7808,7 @@ class RightPanel {
     weights.addEventListener("change", () => { f.weights = weights.value; app.saveSettings(); });
     const count = this.batchInput(J.count);
     const policy = h("select", { "aria-label": J.seedPolicy });
-    fillSelect(policy, S.jobs.seedPolicies.filter(([k]) => k !== "random"), f.seedPolicy);
+    fillSelect(policy, [["random", J.tplSeedRandom], ...S.jobs.seedPolicies.filter(([k]) => k !== "random")], f.seedPolicy);
     policy.addEventListener("change", () => { f.seedPolicy = policy.value; app.saveSettings(); });
     const create = () => app.addCompareJobs({
       kind: f.kind, models: [...f.models], loras: [...f.loras], lora: loraSel.value, loraMode: f.loraMode, swaps: [...f.swaps],
@@ -8855,8 +8868,10 @@ class PickDialog {
     const st = app.cardState(`pick-${kind}`);
     const items = kind === "model"
       ? this.list().map((m) => Cards.modelItem(app, app.usage.build(), m, false))
-      : this.list().map((n) => app.loras.get(n)).filter((rec) => rec && !(st.hideGone && app.modelFiles.count && !app.modelFiles.dateOf(rec.path, rec.name))).map((rec) => Cards.loraItem(app, rec));
-    return CardList.sort(CardList.filter(items, { query: st.query, fav: st.fav, cats: new Set(st.cats), missing: true }), st.sort, st.dirs[st.sort]);
+      : [...app.loras.values()].map((rec) => Cards.loraItem(app, rec));
+    // 画像AIの一覧に無い LoRA は、右の LoRA タブと同じく「未インストールも表示」のときだけ並べる（選べない）
+    this.missing = new Set(items.filter((it) => it.missing).map((it) => it.id));
+    return CardList.sort(CardList.filter(items, { query: st.query, fav: st.fav, cats: new Set(st.cats), missing: kind === "lora" && st.missing }), st.sort, st.dirs[st.sort]);
   }
 
   toolbar(listBox) {
@@ -8865,27 +8880,13 @@ class PickDialog {
     const wrap = h("div", { class: "pick-tools" });
     const paint = () => {
       const bar = Cards.toolbar(app, `pick-${kind}`, {
-        cats, withCats: true, withMissing: false, withFolderNote: true, catLabel: L.cardCatAll[kind],
+        cats, withCats: true, withMissing: kind === "lora", withFolderNote: true, catLabel: L.cardCatAll[kind],
         onChange: () => this.paintList(listBox), onSort: () => { paint(); this.paintList(listBox); },
       });
-      if (kind === "lora") bar.querySelector(".card-filters")?.append(this.goneChip(listBox));
       wrap.replaceChildren(bar);
     };
     paint();
     return wrap;
-  }
-
-  goneChip(listBox) {
-    const app = this.app, P = L.pick, st = app.cardState("pick-lora");
-    const ok = app.modelFiles.count > 0;
-    const b = h("button", { class: "chip", type: "button", "data-hide-gone": "", text: P.hideGone, "aria-pressed": String(!!st.hideGone && ok), disabled: !ok, title: ok ? fmt(P.hideGoneTitle, { folder: app.modelFiles.folder?.name || app.modelFolderHint() }) : P.hideGoneNoFolder });
-    b.addEventListener("click", () => {
-      st.hideGone = !st.hideGone;
-      b.setAttribute("aria-pressed", String(st.hideGone));
-      app.saveSettings();
-      this.paintList(listBox);
-    });
-    return b;
   }
 
   label(v) {
@@ -8978,11 +8979,12 @@ class PickDialog {
     const items = sorted.map((it) => it.id);
     const select = (v) => { this.cur = v; this.spec.onPick?.(v); for (const b of box.children) { const on = b.dataset.value === v; b.classList.toggle("sel", on); b.setAttribute("aria-selected", String(on)); } this.paintDetail(); };
     box.replaceChildren(...(items.length ? items.map((v) => {
-      const check = this.spec.multi ? h("input", { type: "checkbox", class: "pick-check", checked: this.spec.chosen.has(v), "aria-label": fmt(L.pick.check, { name: this.label(v) }), onclick: (e) => e.stopPropagation(), onchange: (e) => this.toggle(v, e.target.checked) }) : null;
+      const gone = this.missing?.has(v);
+      const check = this.spec.multi ? h("input", { type: "checkbox", class: "pick-check", checked: this.spec.chosen.has(v), disabled: gone && !this.spec.chosen.has(v), "aria-label": fmt(L.pick.check, { name: this.label(v) }), onclick: (e) => e.stopPropagation(), onchange: (e) => this.toggle(v, e.target.checked) }) : null;
       return h("div", {
-        class: `pick-item${v === this.cur ? " sel" : ""}`, role: "option", tabindex: "0", "aria-selected": String(v === this.cur), "data-value": v,
+        class: `pick-item${v === this.cur ? " sel" : ""}${gone ? " missing" : ""}`, role: "option", tabindex: "0", "aria-selected": String(v === this.cur), "data-value": v,
         onclick: () => select(v), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(v); } },
-      }, check, h("span", { class: "clip", text: this.label(v) }),
+      }, check, gone ? h("span", { class: "card-warn", text: "!", title: L.cardMissing, "aria-label": L.cardMissing }) : null, h("span", { class: "clip", text: this.label(v) }),
         this.starButton(v, "pick-star"),
         st.sort === "used" && usedOf.get(v) ? h("span", { class: "pick-used", text: fmt(L.cardAdopted, { n: usedOf.get(v) }) }) : null,
         !this.spec.multi && v === this.spec.value ? h("span", { class: "pick-now", text: L.pick.current }) : null);
@@ -8994,7 +8996,7 @@ class PickDialog {
     const chosen = PanelWindow.query("#pick-chosen");
     if (chosen && !this.spec.multi) chosen.textContent = this.label(v);
     const decide = this.foot.querySelector("[data-pick-decide]");
-    if (decide) decide.disabled = !v;
+    if (decide) decide.disabled = !v || !!this.missing?.has(v);
     if (!v) { this.detailBox.replaceChildren(); return; }
     const info = this.info(v);
     app.civitai.enqueue(info.hashes, true);
@@ -9014,7 +9016,7 @@ class PickDialog {
 
   decide() {
     const v = this.cur;
-    if (!v) return;
+    if (!v || this.missing?.has(v)) return;
     this.dlg.close();
     this.spec.onDecide?.(v);
   }
@@ -9595,7 +9597,8 @@ class App {
     this.settings.translate = Object.assign({ auto: true }, this.settings.translate);
     this.settings.variants = Object.assign(clone(S.variants.defaults), this.settings.variants);
     this.settings.jobForm = Object.assign({ count: 4, seedPolicy: "sequential" }, this.settings.jobForm);
-    this.settings.tplForm = Object.assign({ kind: "model", models: [], loras: [], lora: "", loraMode: "swap", swaps: [], weights: "0.4, 0.6, 0.8, 1.0", count: 2, seedPolicy: "sequential" }, this.settings.tplForm);
+    this.settings.tplForm = Object.assign({ kind: "model", models: [], loras: [], lora: "", loraMode: "swap", swaps: [], weights: "0.4, 0.6, 0.8, 1.0", count: 2 }, this.settings.tplForm);
+    this.settings.tplForm.seedPolicy = "random"; // 比較用ジョブの seed は開くたびにランダムから始める
     this.work = Object.assign({ model: "", manual: {}, presetId: "", rows: {}, nrows: {}, loras: [], simple: { on: false, pos: "", neg: "" }, seed: -1, lastSeed: null, batchCount: 1, batchSize: 1, sizeLock: false }, await db.kv("work", {}));
     this.work.cutout = Object.assign(clone(S.cutout.defaults), this.work.cutout);
     this.allRoles = await db.kv("promptRoles", null) || clone(S.roles);
@@ -10201,7 +10204,8 @@ class AppCards {
   loraHashes(rec) {
     if (!rec) return [];
     const usage = this.usage.build();
-    return [...new Set([...this.loraKeys(rec).flatMap((k) => usage.hashes(usage.loraHash, k)), rec.metaHash].filter(Boolean))];
+    // ファイルの情報のハッシュ（全桁）は、画像の生成情報や model_info と同じ12桁の形も足して照合する
+    return [...new Set([...this.loraKeys(rec).flatMap((k) => usage.hashes(usage.loraHash, k)), this.loraShortHash(rec), rec.metaHash].filter(Boolean))];
   }
 
   loraShortHash(rec) {
@@ -10830,7 +10834,8 @@ class AppQueue {
     try {
       await this.prepareWork();
       const base = this.snapshot();
-      const seed = base.seed >= 0 ? base.seed : Math.floor(Math.random() * S.variants.seedMax);
+      // ランダムのときは生成欄の seed を使わず、新しく決めた seed からどのジョブも同じ並びにする
+      const seed = spec.seedPolicy !== "random" && base.seed >= 0 ? base.seed : Math.floor(Math.random() * S.variants.seedMax);
       const make = [];
       if (spec.kind === "model") for (const m of spec.models) make.push([fmt(L.jobs.tplModelName, { name: LeftPanel.modelLabel(Infotext.displayName(m)) }), { ...this.snapFor(m), seed }]);
       else if (spec.kind === "lora") {
@@ -10847,7 +10852,7 @@ class AppQueue {
         for (const wgt of spec.weights) make.push([fmt(L.jobs.tplWeightName, { name: spec.lora, v: wgt }), Variants.apply({ ...clone(base), seed }, [{ key: "lora", name: spec.lora, value: wgt }])]);
       }
       if (!make.length) throw new UserError(M.tplNone);
-      for (const [name, snap] of make) await this.jobRunner.add(snap, { name, count: spec.count, seedPolicy: spec.seedPolicy });
+      for (const [name, snap] of make) await this.jobRunner.add(snap, { name, count: spec.count, seedPolicy: spec.seedPolicy, shared: true });
       const f = this.settings.tplForm;
       if (spec.kind === "model") f.models = [];
       if (spec.kind === "lora") f.loras = [];
@@ -10861,6 +10866,8 @@ class AppQueue {
 
   // PROMPT REEL
   async postToReel(items, title) {
+    const seen = new Set();
+    items = items.filter((it) => { const k = it.origKey || it.key; return !seen.has(k) && seen.add(k); });
     try {
       const out = await ReelHandoff.send(this, items, title);
       this.status(fmt(out.cut ? M.reelOpenedCut : M.reelOpened, { n: out.n, cut: out.cut }), "ok");

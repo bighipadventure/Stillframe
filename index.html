@@ -1965,6 +1965,9 @@ const USER_SETTINGS = {
     cardShowAll: "ギャラリーで絞り込む",
     cardBase: "ベースモデル: {base}",
     cardFamily: "系統: {name}",
+    cardFolder: "フォルダ",
+    cardFolderRel: "（画像AIのモデルフォルダ内）{dir}",
+    cardFolderRoot: "（画像AIのモデルフォルダの直下）",
     usedCardsTitle: "この画像で使ったモデル",
     usedWeight: "重み {w}",
     usedOpen: "押すと、右パネルの「{tab}」でこのカードを開きます",
@@ -4359,8 +4362,8 @@ class ForgeClient {
   async resources() {
     this.forge = null;
     const safe = (path, map) => this.get(path).then(map).catch(() => []);
-    const [models, loras, samplers, schedulers, upscalers, latent, forge] = await Promise.all([
-      safe("/sdapi/v1/sd-models", (d) => d.map((m) => m.title)),
+    const [sdModels, loras, samplers, schedulers, upscalers, latent, forge] = await Promise.all([
+      safe("/sdapi/v1/sd-models", (d) => d.map((m) => ({ title: m.title, file: m.filename || "" }))),
       this.loraDetails().catch(() => []),
       safe("/sdapi/v1/samplers", (d) => d.map((s) => s.name)),
       safe("/sdapi/v1/schedulers", (d) => d.map((s) => s.label || s.name)),
@@ -4368,7 +4371,9 @@ class ForgeClient {
       safe("/sdapi/v1/latent-upscale-modes", (d) => d.map((u) => u.name)),
       this.forgeInfo(),
     ]);
-    return { models, loras, samplers, schedulers, upscalers: [...new Set([...latent, ...upscalers])], forge };
+    const models = sdModels.map((m) => m.title);
+    const modelPaths = Object.fromEntries(sdModels.filter((m) => m.file).map((m) => [m.title, m.file]));
+    return { models, modelPaths, loras, samplers, schedulers, upscalers: [...new Set([...latent, ...upscalers])], forge };
   }
 
   async txt2img(payload, { signal, onProgress }) {
@@ -6286,6 +6291,8 @@ class ComfyClient extends ComfyBase {
     const uniq = (list) => [...new Set(list)];
     return {
       models: [...l.ckpts, ...l.unets.map((u) => `${C.unetPrefix}${u}`)],
+      // ComfyUI はモデルフォルダの中の相対パスしか返さない
+      modelPaths: Object.fromEntries([...l.ckpts.map((c) => [c, c]), ...l.unets.map((u) => [`${C.unetPrefix}${u}`, u])]),
       loras: await this.loraDetails(),
       samplers: uniq(l.samplers.map((s) => ComfyClient.display(s, C.samplerMap))),
       schedulers: uniq(l.schedulers.map((s) => ComfyClient.display(s, C.schedulerMap))),
@@ -7556,6 +7563,17 @@ class Cards {
     return st.sort === "used" && n ? [fmt(L.cardAdopted, { n }), "lb-used"] : null;
   }
 
+  // ファイルの置き場所（フォルダ）の欄。画像AIが返したパスから作る。相対パスしか分からないときはそう書く
+  static folderRow(path) {
+    const p = String(path || "").trim();
+    if (!p) return null;
+    const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
+    const dir = i >= 0 ? p.slice(0, i) : "";
+    const abs = /^([a-z]:[\\/]|[\\/])/i.test(p);
+    const text = abs ? dir : dir ? fmt(L.cardFolderRel, { dir }) : L.cardFolderRoot;
+    return Detail.kv([[L.cardFolder, h("span", { text, title: p })]]);
+  }
+
   static shortOf(title) {
     return (String(title).match(S.checkpointLabel.hash)?.[0] || "").replace(/[^0-9a-f]/gi, "").toLowerCase();
   }
@@ -7890,6 +7908,7 @@ class RightPanel {
           app.civitai.enqueue(hashes, true);
           return [
             it.missing ? h("p", { class: "msg warn", text: L.cardMissingNote }) : null,
+            it.missing ? null : Cards.folderRow(app.res.modelPaths?.[it.id]),
             Cards.memo(ms?.note, (v) => app.updateModelNote(it.id, { note: v }, true)),
             Cards.civitai(app, hashes, it.title),
             Cards.images(app, imgs, "モデル", () => app.filterGallery({ model: it.title })),
@@ -7936,6 +7955,7 @@ class RightPanel {
             h("div", { class: "row" },
               on ? h("button", { class: "mini", text: L.loraRemove, onclick: () => app.removeLora(rec.name) })
                 : h("button", { class: "mini primary", text: L.loraApply, disabled: it.missing, onclick: () => app.applyLora(rec.name) })),
+            it.missing ? null : Cards.folderRow(rec.path),
             this.loraEditor(rec),
             Cards.memo(rec.note, (v) => app.updateLora(rec.name, { note: v }, true)),
             Cards.civitai(app, hashes, rec.name),
@@ -9850,7 +9870,7 @@ class AppModels {
     try {
       const res = await this.client.resources();
       this.res = {
-        models: res.models, samplers: res.samplers, schedulers: res.schedulers, upscalers: res.upscalers, forge: res.forge,
+        models: res.models, modelPaths: res.modelPaths || {}, samplers: res.samplers, schedulers: res.schedulers, upscalers: res.upscalers, forge: res.forge,
         loras: res.loras.map((l) => l.name),
       };
       const added = await this.importLoras(res.loras);

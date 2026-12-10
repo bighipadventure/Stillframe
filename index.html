@@ -1404,6 +1404,9 @@ const USER_SETTINGS = {
     blocked: "別ウィンドウを開けませんでした。ブラウザのポップアップのブロックを解除してください。",
   },
   loraPattern: /<lora:([^:>]+)(?::([-\d.]+))?[^>]*>/gi,
+  // 使用回数・採用回数を数えるときに読む LoRA タグ（古い表記の <lyco:…> も数える）。名前・タグ全体
+  loraTagName: /<(?:lora|lyco):([^:>]+)/gi,
+  loraTagAny: /<(?:lora|lyco):[^>]*>/gi,
   loraExtensions: /\.(safetensors|ckpt|pt|pth|bin)$/i,
   loraDefaultExtension: ".safetensors",
   autoValues: ["", "Automatic", "None", "automatic", "none"],
@@ -4768,6 +4771,18 @@ class InfoExtras {
     return out;
   }
 
+  // 文中の <lora:名前…> / <lyco:名前…> の名前
+  static tagLoras(text) {
+    return [...String(text || "").matchAll(S.loraTagName)].map((m) => m[1].trim()).filter(Boolean);
+  }
+
+  // A1111 の生成情報のうち、ポジティブプロンプトに書かれた LoRA（取り込んだときの記録が古くても、ここから数え直せる）
+  static promptLoras(raw) {
+    const lines = String(raw || "").split("\n");
+    const end = lines.findIndex((l) => l.startsWith("Negative prompt:") || l.startsWith("Steps:"));
+    return this.tagLoras((end >= 0 ? lines.slice(0, end) : lines).join("\n"));
+  }
+
   static modelHash(raw) {
     const h = String(this.read(raw)["Model hash"] || "").trim().toLowerCase();
     return /^[0-9a-f]{8,64}$/.test(h) ? h : "";
@@ -5186,6 +5201,8 @@ class Reel {
     return !!this.token;
   }
 
+  static get cacheVersion() { return 2; }
+
   static key(seed, w, h) {
     const sd = String(seed ?? "").trim();
     return sd && w && h ? `${sd}|${Number(w)}x${Number(h)}` : "";
@@ -5198,27 +5215,37 @@ class Reel {
     }).filter(([n]) => n);
   }
 
+  // 投稿の LoRA 名を集める。「LoRA hashes」（古い投稿はキー名が "Lora hashes"）と「LoRA」欄の両方を見る
+  // （hashes にはハッシュを計算した LoRA しか載らないので、片方だけだと数え漏れる）。
+  // 欄に <lora:名前:重み> と書かれていてもタグとして読む。
   static usesOf(p) {
     const u = { id: String(p.shareId || p.id || ""), models: new Set(), modelHashes: new Set(), loras: new Set(), loraHashes: new Set() };
+    const addLora = (n) => { const k = LoraLib.key(Infotext.displayName(n)); if (k) u.loras.add(k); };
     for (const hd of [p, ...(p.variants || [])]) {
       const st = hd.settings || {};
       const ck = String(st.checkpoint || "").replace(/\s+[0-9A-Fa-f]{6,}\s*$/, "").trim();
       if (ck) u.models.add(LoraLib.key(Infotext.displayName(ck)));
       if (st.modelHash) u.modelHashes.add(String(st.modelHash).trim().toLowerCase());
-      const lh = Reel.pairs(st.loraHashes);
-      for (const [n, v] of lh.length ? lh : Reel.pairs(st.loras)) u.loras.add(LoraLib.key(Infotext.displayName(n)));
-      for (const [, v] of lh) if (v) u.loraHashes.add(v.toLowerCase().slice(0, S.loraShortHash));
-      for (const m of String(hd.prompt || "").matchAll(/<lora:([^:>]+)/gi)) u.loras.add(LoraLib.key(Infotext.displayName(m[1])));
+      const lh = Reel.pairs(st.loraHashes || st["Lora hashes"]);
+      const loraText = String(st.loras || "");
+      for (const [n] of [...lh, ...Reel.pairs(loraText.replace(S.loraTagAny, ""))]) addLora(n);
+      for (const [, v] of lh) if (/^[0-9a-f]{8,64}$/i.test(v)) u.loraHashes.add(v.toLowerCase().slice(0, S.loraShortHash));
+      for (const n of [...InfoExtras.tagLoras(loraText), ...InfoExtras.tagLoras(hd.prompt)]) addLora(n);
     }
     return { id: u.id, models: [...u.models], modelHashes: [...u.modelHashes], loras: [...u.loras], loraHashes: [...u.loraHashes] };
   }
 
-  adoptions({ keys = [], modelHashes = [], loraHashes = [] }, kind) {
+  // 条件に合う投稿の id（shareId）を返す
+  adoptionIds({ keys = [], modelHashes = [], loraHashes = [] }, kind) {
     const ks = new Set(keys.filter(Boolean)), mh = new Set(modelHashes.filter(Boolean).map((x) => x.toLowerCase()));
     const lh = new Set(loraHashes.filter(Boolean).map((x) => x.toLowerCase().slice(0, S.loraShortHash)));
     return this.uses.filter((u) => kind === "model"
       ? u.models.some((k) => ks.has(k)) || u.modelHashes.some((x) => mh.has(x))
-      : u.loras.some((k) => ks.has(k)) || u.loraHashes.some((x) => lh.has(x))).length;
+      : u.loras.some((k) => ks.has(k)) || u.loraHashes.some((x) => lh.has(x))).map((u) => u.id);
+  }
+
+  adoptions(spec, kind) {
+    return new Set(this.adoptionIds(spec, kind)).size;
   }
 
   absorb(data) {
@@ -5242,7 +5269,8 @@ class Reel {
     this.modelInfo = saved.modelInfo || {};
     this.posts = new Map(saved.posts || []);
     this.uses = saved.uses || [];
-    this.at = saved.at || 0;
+    // 読み方を変えた版より前の控えは、次の起動で Prompt Reel から読み直す
+    this.at = saved.v === Reel.cacheVersion ? saved.at || 0 : 0;
     this.state = "ok";
   }
 
@@ -5254,7 +5282,7 @@ class Reel {
       this.absorb(data);
       this.at = Date.now();
       this.state = "ok";
-      await this.app.db.setKv("reel", { at: this.at, modelInfo: this.modelInfo, posts: [...this.posts], uses: this.uses });
+      await this.app.db.setKv("reel", { v: Reel.cacheVersion, at: this.at, modelInfo: this.modelInfo, posts: [...this.posts], uses: this.uses });
       return true;
     } catch (e) {
       this.state = "error";
@@ -7005,10 +7033,8 @@ class Gallery {
     const app = this.app, f = this.f;
     const lora = LoraLib.key(f.lora);
     const loraRec = this.loraRecOf(lora);
-    const usage = f.model || loraRec ? app.usage.build() : null;
-    const short = f.model ? Cards.shortOf(f.model) : "";
     return {
-      model: f.model ? new Set(Cards.merge(app, usage.model.get(LoraLib.key(Infotext.displayName(f.model))), short ? usage.modelByHash.get(short) : null).map((it) => it.key)) : null,
+      model: f.model ? new Set(app.modelImages(f.model).map((it) => it.key)) : null,
       lora: loraRec ? new Set(app.loraImages(loraRec).map((it) => it.key)) : null,
     };
   }
@@ -7385,7 +7411,7 @@ class Usage {
       if (mhash) add(this.modelByHash, mhash.toLowerCase(), item);
       const lhashes = InfoExtras.loraHashes(raw);
       const seen = new Set();
-      for (const name of [...(d.loras || []).map((l) => l.name), ...Object.keys(lhashes)]) {
+      for (const name of [...(d.loras || []).map((l) => l.name), ...InfoExtras.promptLoras(raw), ...Object.keys(lhashes)]) {
         const k = LoraLib.key(Infotext.displayName(name));
         if (!k || seen.has(k)) continue;
         seen.add(k);
@@ -7518,8 +7544,12 @@ class Cards {
     return h("div", { class: "card-civitai" }, h("div", { class: "card-sec-title", text: L.civitaiTitle }), box);
   }
 
-  static adopted(app, imgs) {
-    return new Set((imgs || []).map((it) => app.gallery.reelPostOf(it)?.shareId).filter(Boolean)).size;
+  // 採用回数 = 生成設定で一致した投稿（ids）と、手元の画像から投稿済みと分かる投稿を合わせた件数
+  // （Prompt Reel の一覧データにはプロンプト本文が無いので、本文にしか LoRA が書かれていない投稿は ids に入らない）
+  static adopted(app, imgs, ids = []) {
+    const out = new Set(ids.map(String));
+    for (const it of imgs || []) { const id = app.gallery.reelPostOf(it)?.shareId; if (id) out.add(String(id)); }
+    return out.size;
   }
 
   static adoptedBadge(st, n) {
@@ -7536,15 +7566,15 @@ class Cards {
     const key = LoraLib.key(name);
     const fam = app.resolver.family(title);
     const short = Cards.shortOf(title);
-    const imgs = Cards.merge(app, usage.model.get(key), short ? usage.modelByHash.get(short) : null);
+    const imgs = app.modelImages(title);
     const addedAt = missing ? usage.firstSeen.get(`m:${key}`) || 0 : app.modelAddedAt(title);
-    const used = app.reel.adoptions({ keys: [key], modelHashes: [short, ...usage.hashes(usage.modelHash, key)] }, "model");
+    const used = Cards.adopted(app, imgs, app.reel.adoptionIds({ keys: [key], modelHashes: [short, ...usage.hashes(usage.modelHash, key)] }, "model"));
     return { id: title, title: name, favorite: !!ms?.favorite, addedAt, used, cats: [fam.id], search: [name, ms?.note], ms, fam, missing, imgs };
   }
 
   static loraItem(app, rec) {
     const imgs = app.loraImages(rec);
-    const used = app.reel.adoptions({ keys: [LoraLib.key(rec.name), LoraLib.key(rec.alias)], loraHashes: app.loraHashes(rec) }, "lora");
+    const used = Cards.adopted(app, imgs, app.reel.adoptionIds({ keys: app.loraKeys(rec), loraHashes: app.loraHashes(rec) }, "lora"));
     return { id: rec.name, title: rec.name, favorite: !!rec.favorite, addedAt: app.loraAddedAt(rec), used, cats: rec.categories, search: [rec.name, rec.alias, rec.note, app.loraTrigger(rec)], rec, missing: app.loraMissing(rec), imgs };
   }
 
@@ -8860,7 +8890,7 @@ class PickDialog {
       const usage = app.usage.build();
       const key = LoraLib.key(Infotext.displayName(v));
       const short = (String(v).match(S.checkpointLabel.hash)?.[0] || "").replace(/[^0-9a-f]/gi, "").toLowerCase();
-      const imgs = Cards.merge(app, usage.model.get(key), short ? usage.modelByHash.get(short) : null);
+      const imgs = app.modelImages(v);
       const hashes = [...new Set([...usage.hashes(usage.modelHash, key), ...(short ? [short] : [])])];
       const ms = app.modelSettings.get(v);
       return { imgs, hashes, rows: [[P.family, app.resolver.family(v).name], [P.used, fmt(P.usedN, { n: imgs.length })], [P.memo, ms?.note || ""]] };
@@ -10150,10 +10180,19 @@ class AppCards {
     return String(rec?.metaHash || "").slice(0, S.loraShortHash);
   }
 
+  // 名前が一致する画像に加え、同じハッシュの画像（ファイル名を付け直したものなど）もまとめる
   loraImages(rec) {
     const usage = this.usage.build();
-    const short = this.loraShortHash(rec);
-    return Cards.merge(this, ...this.loraKeys(rec).map((k) => usage.lora.get(k)), short ? usage.loraByHash.get(short) : null);
+    const shorts = [...new Set(this.loraHashes(rec).map((x) => x.slice(0, S.loraShortHash)))];
+    return Cards.merge(this, ...this.loraKeys(rec).map((k) => usage.lora.get(k)), ...shorts.map((x) => usage.loraByHash.get(x)));
+  }
+
+  // モデル名が一致する画像と、そのモデルのハッシュ（名前の [ ] と画像に書かれた Model hash）が一致する画像
+  modelImages(title) {
+    const usage = this.usage.build();
+    const key = LoraLib.key(Infotext.displayName(title));
+    const hashes = [...new Set([Cards.shortOf(title), ...usage.hashes(usage.modelHash, key)].filter(Boolean))];
+    return Cards.merge(this, usage.model.get(key), ...hashes.map((x) => usage.modelByHash.get(x)));
   }
 
   get listsLoaded() {

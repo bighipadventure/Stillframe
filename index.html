@@ -4359,8 +4359,16 @@ class ForgeClient {
     return this.forge;
   }
 
+  // Forge は起動したときの LoRA・モデルの一覧を覚えたままなので、読み込む前にフォルダを見直させる
+  // （消したファイルが一覧に残る・足したファイルが出ないのを防ぐ）。失敗しても一覧はそのまま読む
+  async rescan() {
+    await Promise.all(["/sdapi/v1/refresh-loras", "/sdapi/v1/refresh-checkpoints"].map((path) =>
+      fetch(this.base + path, { method: "POST", signal: AbortSignal.timeout(S.listTimeoutMs) }).catch((e) => console.debug('[Stillframe] ForgeClient.js: 無視したエラー', e))));
+  }
+
   async resources() {
     this.forge = null;
+    await this.rescan();
     const safe = (path, map) => this.get(path).then(map).catch(() => []);
     const [sdModels, loras, samplers, schedulers, upscalers, latent, forge] = await Promise.all([
       safe("/sdapi/v1/sd-models", (d) => d.map((m) => ({ title: m.title, file: m.filename || "" }))),

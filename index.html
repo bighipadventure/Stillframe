@@ -7611,6 +7611,11 @@ class Cards {
     return { id: title, title: name, favorite: !!ms?.favorite, addedAt, used, cats: [fam.id], search: [name, ms?.note], ms, fam, missing, imgs };
   }
 
+  // 未インストールで、使った画像も1枚も無い LoRA は一覧に出さない（記録は消さないので、入れ直せばメモなどは戻る）
+  static loraItems(app) {
+    return [...app.loras.values()].map((rec) => Cards.loraItem(app, rec)).filter((it) => !it.missing || it.imgs.length);
+  }
+
   static loraItem(app, rec) {
     const imgs = app.loraImages(rec);
     const used = Cards.adopted(app, imgs, app.reel.adoptionIds({ keys: app.loraKeys(rec), loraHashes: app.loraHashes(rec) }, "lora"));
@@ -7946,7 +7951,7 @@ class RightPanel {
     const recs = [...app.loras.values()];
     if (!recs.length) return this.empty(M.loraNone);
     const st = app.cardState("lora");
-    const items = recs.map((rec) => Cards.loraItem(app, rec));
+    const items = Cards.loraItems(app);
     const list = CardList.sort(CardList.filter(items, { query: st.query, fav: st.fav, cats: new Set(st.cats), missing: st.missing }), st.sort, st.dirs[st.sort]);
     if (!list.length) return this.empty(M.cardNoHit);
     const applied = new Set(app.work.loras.map((l) => LoraTags.base(l.name)));
@@ -8868,7 +8873,7 @@ class PickDialog {
     const st = app.cardState(`pick-${kind}`);
     const items = kind === "model"
       ? this.list().map((m) => Cards.modelItem(app, app.usage.build(), m, false))
-      : [...app.loras.values()].map((rec) => Cards.loraItem(app, rec));
+      : Cards.loraItems(app);
     // 画像AIの一覧に無い LoRA は、右の LoRA タブと同じく「未インストールも表示」のときだけ並べる（選べない）
     this.missing = new Set(items.filter((it) => it.missing).map((it) => it.id));
     return CardList.sort(CardList.filter(items, { query: st.query, fav: st.fav, cats: new Set(st.cats), missing: kind === "lora" && st.missing }), st.sort, st.dirs[st.sort]);

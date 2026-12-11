@@ -835,8 +835,13 @@ input.thumb-size { width: 110px; flex: none; margin: 0; }
 .date-group { display: inline-flex; gap: 6px; align-items: center; }
 .date-group [hidden] { display: none; }
 /* カードの右下の「← 使う／← 追加／外す」。モノクロで平ら。押しても詳しい中身は開かない */
-.card-main:has(> .card-act) { padding-bottom: 34px; }
-.card-act { position: absolute; right: 6px; bottom: 6px; z-index: 1; background: var(--control); border-color: transparent; color: var(--ink); }
+/* ボタンがあるカードは「サムネイル｜文字｜右の列（上に星・下にボタン）」の並び。サムネイルと文字は上下の真ん中にそろえる */
+.card-main:has(> .card-act) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto 1fr auto; column-gap: 10px; align-items: center; padding: 8px; }
+.card-main:has(> .card-act) > .card-thumb, .card-main:has(> .card-act) > .card-body { grid-row: 1 / -1; }
+.card-main:has(> .card-act) > .card-star { position: static; grid-column: 3; grid-row: 1; justify-self: end; align-self: start; margin: -4px -4px 0 0; }
+.card-main:has(> .card-act) > .card-act { grid-column: 3; grid-row: 3; justify-self: end; align-self: end; }
+.card-main:has(> .card-act) > .pick-check { grid-row: 1 / -1; }
+.card-act { z-index: 1; background: var(--control); border-color: transparent; color: var(--ink); white-space: nowrap; }
 .card-act:hover:not(:disabled) { background: var(--control-hover); border-color: transparent; color: var(--ink); }
 .card-act.on { background: transparent; border-color: var(--line-strong); }
 .card-act:disabled { opacity: .55; }

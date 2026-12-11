@@ -759,6 +759,14 @@ textarea.simple-area { max-height: 480px; min-height: 120px; font-family: var(--
 .tag-chip { display: inline-flex; align-items: center; gap: 2px; min-height: 24px; padding: 0 2px 0 10px; border-radius: 999px; background: var(--control); font-size: 12px; }
 .tag-chip button { min-height: 20px; width: 20px; padding: 0; border-radius: 50%; background: transparent; font-size: 11px; }
 .kv dd.long { white-space: pre-wrap; max-height: 180px; overflow: auto; }
+/* 各項目の右端の「左パネルに送る」ボタン（モノクロのアイコンだけ） */
+.kv dd.has-send { display: flex; align-items: flex-start; gap: 6px; }
+.kv-val { flex: 1 1 auto; min-width: 0; }
+.kv-val.long { white-space: pre-wrap; max-height: 180px; overflow: auto; }
+button.kv-send { flex: none; min-width: 24px; min-height: 22px; padding: 0 4px; margin-top: -2px; color: var(--muted); }
+button.kv-send:hover { color: var(--ink); background: var(--control-hover); }
+.kv-send > .i-send { width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+.i-send { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12H6M11 6l-6 6 6 6'/%3E%3C/svg%3E"); }
 
 /* ===== STILLFRAME: CARDS (MODEL / LORA / PRESET, LIKE PROMPT REEL) ===== */
 .lora-tools { display: flex; flex-direction: column; gap: 6px; }
@@ -1735,9 +1743,10 @@ const USER_SETTINGS = {
     restoreTitle: "この画像の設定（Checkpoint・数値・seed・プロンプト・LoRA）で生成欄を復元",
     sendPrompt: "プロンプトを送る",
     sendPromptTitle: "この画像のプロンプト・ネガティブ・LoRA だけを生成欄に送る（Checkpoint・数値・seed は今のまま）",
-    takeAdd: "Checkpoint・LoRA を追加",
+    sendField: "{label} を左パネルに送る",
+    takeAdd: "モデル・LoRA を追加",
     takeAddTitle: "この画像の Checkpoint にして、LoRA を今の左パネルの LoRA に足す（同じ LoRA は画像の重みにする。プロンプト・数値・seed はそのまま）",
-    takeReplace: "Checkpoint・LoRA を上書き",
+    takeReplace: "モデル・LoRA を上書き",
     takeReplaceTitle: "この画像の Checkpoint にして、LoRA を今のものから画像の LoRA に入れ替える（プロンプト・数値・seed はそのまま）",
     zoom: "拡大",
     star: "お気に入り",
@@ -2196,6 +2205,8 @@ const USER_SETTINGS = {
     restored: "生成欄を「{name}」の設定にしました。",
     restoredMeta: "生成欄を「{name}」の設定にしました（PNG の生成情報から。プロンプトは改行ごとに上の行から入れました）。",
     restoreNoInfo: "この画像には生成情報がありません。",
+    fieldSent: "「{name}」の{label}を左パネルに送りました（ほかの項目はそのまま）。",
+    sendFieldMissingModel: "モデル「{model}」は接続先に無いので、送れませんでした。",
     modelLorasAdded: "「{name}」の Checkpoint と LoRA（{n} 個）を左パネルに追加しました（プロンプト・数値はそのまま）。",
     modelLorasReplaced: "左パネルの Checkpoint と LoRA を「{name}」のもの（LoRA {n} 個）に上書きしました（プロンプト・数値はそのまま）。",
     restoreMissingModel: "（モデル「{model}」は接続先に無いので、選び直してください）",
@@ -8089,8 +8100,15 @@ class RightPanel {
 
 // ===== STILLFRAME: IMAGE DETAIL (RIGHT PANEL AND VIEWER) =====
 class Detail {
-  static kv(rows) {
-    return h("dl", { class: "kv" }, ...rows.filter(([, v]) => v !== "" && v !== null && v !== undefined).flatMap(([k, v, long]) => [h("dt", { text: k }), h("dd", { class: long ? "long" : "" }, v instanceof Node ? v : String(v))]));
+  // rows は [見出し, 値, 長文か, 送る項目]。onSend を渡すと、送る項目がある行の右端に「左パネルに送る」ボタンを置く
+  static kv(rows, onSend) {
+    return h("dl", { class: "kv" }, ...rows.filter(([, v]) => v !== "" && v !== null && v !== undefined).flatMap(([k, v, long, send]) => {
+      const val = v instanceof Node ? v : String(v);
+      if (!onSend || !send) return [h("dt", { text: k }), h("dd", { class: long ? "long" : "" }, val)];
+      const label = fmt(L.sendField, { label: k });
+      const btn = h("button", { type: "button", class: "quiet icon-btn kv-send", title: label, "aria-label": label, "data-send-field": send, onclick: () => onSend(send, k) }, h("span", { class: "i-send", "aria-hidden": "true" }));
+      return [h("dt", { text: k }), h("dd", { class: "has-send" }, h("span", { class: `kv-val${long ? " long" : ""}` }, val), btn)];
+    }));
   }
 
   static loraText(loras) {
@@ -8111,11 +8129,11 @@ class Detail {
     const post = app.gallery.reelPostOf(item);
     const reel = post ? h("a", { href: app.reel.url(post), target: "_blank", rel: "noopener noreferrer", class: "inline-link", text: post.title || L.reelOpen }) : "";
     return [
-      ["ファイル", item.rec ? item.rec.path : ""], ["日時", dateText(data.createdAt)], [L.reelPost, reel], ["モデル", Infotext.displayName(data.model)],
-      ["LoRA", this.loraText(data.loras)], ["seed", data.seed], ["大きさ", data.width ? `${data.width} × ${data.height}` : ""],
+      ["ファイル", item.rec ? item.rec.path : ""], ["日時", dateText(data.createdAt)], [L.reelPost, reel], ["モデル", Infotext.displayName(data.model), false, "model"],
+      ["LoRA", this.loraText(data.loras), false, "loras"], ["seed", data.seed, false, "seed"], ["大きさ", data.width ? `${data.width} × ${data.height}` : "", false, "size"],
       [L.videoLength, item.rec?.kind === "video" && data.duration ? fmt(L.videoSeconds, { s: (Math.round(data.duration * 10) / 10).toFixed(1) }) : ""],
-      ["Steps", data.steps], ["CFG", data.cfg], ["Sampler", data.sampler], ["Scheduler", data.scheduler],
-      ["プロンプト", data.prompt, true], ["ネガティブ", data.negative, true],
+      ["Steps", data.steps, false, "steps"], ["CFG", data.cfg, false, "cfg"], ["Sampler", data.sampler, false, "sampler"], ["Scheduler", data.scheduler, false, "scheduler"],
+      ["プロンプト", data.prompt, true, "prompt"], ["ネガティブ", data.negative, true, "negative"],
       ...(item.rec?.kind === "video" ? this.videoRows(item.rec) : []),
     ];
   }
@@ -8180,7 +8198,7 @@ class Detail {
           h("button", { text: L.compare.pick, onclick: () => app.compareDlg.pick(item) }),
           ...(viewer ? this.moreActions(app, item) : [])),
       viewer || isVideo ? null : h("div", { class: "da-grid" }, ...this.moreActions(app, item)));
-    return [img, actions, ...(rec ? this.marks(app, rec) : [h("p", { class: "note", text: M.sessionUnlinked })]), this.kv(this.dataRows(app, item, data)), ...this.usedCards(app, data)];
+    return [img, actions, ...(rec ? this.marks(app, rec) : [h("p", { class: "note", text: M.sessionUnlinked })]), this.kv(this.dataRows(app, item, data), isVideo ? null : (field, label) => app.sendField(item, field, label)), ...this.usedCards(app, data)];
   }
 
   static usedCards(app, data) {
@@ -11212,42 +11230,98 @@ class AppGeneration {
     this.status(fmt(M.restoredMeta, { name }) + (model ? "" : fmt(M.restoreMissingModel, { model: meta.model })), model ? "ok" : "warn");
   }
 
-  // 画像の Checkpoint と LoRA だけを左パネルへ（プロンプト・数値・seed は変えない）。replace=true は今の LoRA を外してから入れる
-  async takeModelLoras(item, replace = false) {
-    const w = this.work;
-    const name = item.rec?.fileName || dateText(item.ses?.createdAt);
+  // 画像の生成情報を、左パネルへ送れる形にそろえる（生成の記録があればそれ、無ければ PNG の生成情報から）
+  async genSource(item) {
     const genKey = item.rec?.genKey || item.ses?.genKey;
     const gen = item.ses?.gen || (genKey ? await this.db.get("generations", genKey) : null);
-    let srcModel = "", srcLoras = [];
-    if (gen) {
-      srcModel = gen.model || "";
-      srcLoras = (gen.loras || []).filter((l) => l.on !== false).map((l) => ({ name: l.name, weight: l.weight, trigger: l.trigger }));
-    } else {
-      const raw = item.rec?.raw || item.ses?.infotext || "";
-      const meta = raw ? PromptParser.parseA1111(raw) : PromptParser.empty();
-      if (meta.format === "none") { this.status(M.restoreNoInfo, "warn"); return; }
-      srcModel = meta.model || "";
-      srcLoras = PromptRows.tagsIn(PromptRows.splitInfotext(raw).prompt, this.res.loras || []).map((l) => ({ name: l.name, weight: l.weight }));
+    if (gen?.nrows) {
+      return { gen, model: gen.model || "", seed: gen.seed, values: gen.values || {}, loras: (gen.loras || []).filter((l) => l.on !== false).map((l) => ({ name: l.name, weight: l.weight, trigger: l.trigger })) };
     }
+    const raw = item.rec?.raw || item.ses?.infotext || "";
+    const meta = raw ? PromptParser.parseA1111(raw) : PromptParser.empty();
+    if (meta.format === "none") return null;
+    const s = meta.settings || {};
+    const values = { width: meta.width, height: meta.height, steps: s.steps, cfg: s.cfg, sampler: s.sampler, scheduler: s.scheduler };
+    return { raw, model: meta.model || "", seed: meta.seed, values, loras: PromptRows.tagsIn(PromptRows.splitInfotext(raw).prompt, this.res.loras || []).map((l) => ({ name: l.name, weight: l.weight })) };
+  }
+
+  // 接続先にある Checkpoint の名前に合わせる（無ければ ""）
+  modelFor(name) {
     const models = this.res.models || [];
-    const model = srcModel ? ModelPanel.closest(models, srcModel) || models.find((m) => Infotext.displayName(m) === Infotext.displayName(srcModel)) || "" : "";
-    if (model) {
-      w.model = model;
-      if (!this.modelSeen[model]) { this.modelSeen[model] = Date.now(); this.saveModelSeen(); }
-    }
-    const taken = srcLoras.map((l) => {
+    return name ? ModelPanel.closest(models, name) || models.find((m) => Infotext.displayName(m) === Infotext.displayName(name)) || "" : "";
+  }
+
+  // Checkpoint だけを切り替える（プロンプト・数値はそのまま。モデルに保存したプロンプトも入れない）
+  switchModelOnly(model) {
+    this.work.model = model;
+    if (!this.modelSeen[model]) { this.modelSeen[model] = Date.now(); this.saveModelSeen(); }
+  }
+
+  loraEntries(src) {
+    return src.loras.map((l) => {
       const file = this.loraFileName(l.name);
       const rec = this.loras.get(file);
       return { name: file, weight: Number.isFinite(Number(l.weight)) ? Number(l.weight) : rec?.recommendedWeight ?? 1, on: true, trigger: l.trigger ?? this.loraTrigger(rec) };
     });
-    const kept = replace ? [] : w.loras.filter((l) => !taken.some((t) => LoraTags.base(t.name) === LoraTags.base(l.name)));
-    w.loras = [...kept, ...taken];
+  }
+
+  afterSend() {
+    this.syncSimple();
     this.saveWork();
     this.left.render();
     this.refreshCards();
+  }
+
+  // 画像の Checkpoint と LoRA だけを左パネルへ（プロンプト・数値・seed は変えない）。replace=true は今の LoRA を外してから入れる
+  async takeModelLoras(item, replace = false) {
+    const w = this.work;
+    const name = item.rec?.fileName || dateText(item.ses?.createdAt);
+    const src = await this.genSource(item);
+    if (!src) { this.status(M.restoreNoInfo, "warn"); return; }
+    const model = this.modelFor(src.model);
+    if (model) this.switchModelOnly(model);
+    const taken = this.loraEntries(src);
+    const kept = replace ? [] : w.loras.filter((l) => !taken.some((t) => LoraTags.base(t.name) === LoraTags.base(l.name)));
+    w.loras = [...kept, ...taken];
+    this.afterSend();
     const msg = fmt(replace ? M.modelLorasReplaced : M.modelLorasAdded, { name, n: taken.length });
-    const miss = srcModel && !model ? fmt(M.restoreMissingModel, { model: Infotext.displayName(srcModel) }) : "";
+    const miss = src.model && !model ? fmt(M.restoreMissingModel, { model: Infotext.displayName(src.model) }) : "";
     this.status(msg + miss, miss ? "warn" : "ok");
+  }
+
+  // 作品詳細の1項目だけを左パネルへ送る（ほかの項目は変えない）
+  async sendField(item, field, label) {
+    const w = this.work;
+    const name = item.rec?.fileName || dateText(item.ses?.createdAt);
+    const src = await this.genSource(item);
+    if (!src) { this.status(M.restoreNoInfo, "warn"); return; }
+    const v = src.values;
+    w.manual = w.manual || {};
+    if (field === "model") {
+      const model = this.modelFor(src.model);
+      if (!model) { this.status(fmt(M.sendFieldMissingModel, { model: Infotext.displayName(src.model) }), "warn"); return; }
+      this.switchModelOnly(model);
+    } else if (field === "loras") w.loras = this.loraEntries(src);
+    else if (field === "seed") w.seed = src.seed ?? -1;
+    else if (field === "size") { if (!v.width) return; w.manual.width = v.width; w.manual.height = v.height; }
+    else if (field === "prompt" || field === "negative") {
+      const pos = field === "prompt";
+      if (src.gen) {
+        if (pos) w.rows = clone(src.gen.rows || {}); else w.nrows = clone(src.gen.nrows || {});
+      } else {
+        const text = PromptRows.splitInfotext(src.raw);
+        const roles = pos ? this.roles.pos : this.roles.neg;
+        const dist = PromptRows.distribute(roles, 0, PromptRows.rawLines(pos ? text.prompt : text.negative));
+        const rows = Object.fromEntries(roles.map((r) => [r.id, { text: dist.rows[r.id] || "", on: true }]));
+        if (pos) w.rows = rows; else w.nrows = rows;
+      }
+    } else {
+      if (v[field] === undefined || v[field] === "") return;
+      w.manual[field] = v[field];
+    }
+    w.presetId = "";
+    this.afterSend();
+    this.status(fmt(M.fieldSent, { name, label }), "ok");
   }
 }
 installMixins(App, AppGeneration);

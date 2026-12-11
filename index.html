@@ -771,6 +771,8 @@ button.kv-send { flex: none; min-width: 24px; min-height: 22px; padding: 0 4px; 
 button.kv-send:hover { color: var(--ink); background: var(--control-hover); }
 .kv-send > .i-send { width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
 .i-send { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12H6M11 6l-6 6 6 6'/%3E%3C/svg%3E"); }
+/* 詳細の見出し（ファイル名）の右の「画像だけを別ウィンドウに」ボタン。アイコンだけ */
+.psec-title .preview-pop { flex: none; height: 24px; padding: 0 6px; }
 
 /* ===== STILLFRAME: CARDS (MODEL / LORA / PRESET, LIKE PROMPT REEL) ===== */
 .lora-tools { display: flex; flex-direction: column; gap: 6px; }
@@ -1416,6 +1418,11 @@ const USER_SETTINGS = {
   sizeStep: 8,
   numberControl: { repeatDelayMs: 400, repeatMs: 70, includeRanges: false },
   sidePanels: { left: [320, 640, 400], right: [280, 600, 360], centerMin: 360, splitterPx: 6 },
+  // 画像だけの別ウィンドウ（右パネルの詳細のファイル名の右のボタン）。大きさと、中の見た目
+  previewWindow: {
+    name: "stillframe-preview", width: 900, height: 900,
+    css: "html,body{margin:0;height:100%;background:#111;color:#c6c6c6;font:13px system-ui,sans-serif}body{display:grid;place-items:center;overflow:hidden}img,video{max-width:100vw;max-height:100vh;width:100%;height:100%;object-fit:contain;display:block}[hidden]{display:none}#pv-empty{position:fixed;margin:0}#pv-empty:empty{display:none}",
+  },
   panelWindow: {
     pollMs: 1000,
     minWidth: 280,
@@ -1753,6 +1760,11 @@ const USER_SETTINGS = {
     sendPrompt: "プロンプトを送る",
     sendPromptTitle: "この画像のプロンプト・ネガティブ・LoRA だけを生成欄に送る（Checkpoint・数値・seed は今のまま）",
     sendField: "{label} を左パネルに送る",
+    previewPop: "画像だけを別ウィンドウに表示（選んだ画像に合わせて切り替わります）",
+    previewBack: "画像の別ウィンドウを閉じる",
+    previewTitle: "Stillframe 画像",
+    previewNone: "画像を選ぶと、ここに表示します。",
+    previewMissing: "画像のファイルが見つかりません。",
     takeAdd: "モデル・LoRA を追加",
     takeAddTitle: "この画像の Checkpoint にして、LoRA を今の左パネルの LoRA に足す（同じ LoRA は画像の重みにする。プロンプト・数値・seed はそのまま）",
     takeReplace: "モデル・LoRA を上書き",
@@ -6612,6 +6624,94 @@ class OverflowTitle {
   }
 }
 
+// ===== STILLFRAME: IMAGE PREVIEW WINDOW =====
+// 右パネルの詳細の画像だけを別ウィンドウに出す。メイン画面で選んだ画像に合わせて切り替わる
+class PreviewWindow {
+  constructor(app) {
+    this.app = app;
+    this.win = null;
+    this.key = null;
+    this.url = "";
+    this.token = 0;
+    this.bag = new Listeners();
+    this.bag.on(window, "pagehide", () => this.close());
+  }
+
+  destroy() { this.close(); this.bag.destroy(); }
+
+  get open() { return !!this.win && !this.win.closed; }
+
+  toggle(item) {
+    if (this.open) { this.close(); return; }
+    const P = S.previewWindow;
+    const left = window.screenX + Math.max(0, window.outerWidth - P.width - 40), top = window.screenY + 60;
+    const win = window.open("", P.name, `popup=yes,width=${P.width},height=${P.height},left=${left},top=${top}`);
+    if (!win) { this.app.status(S.panelWindow.blocked, "warn"); return; }
+    this.win = win;
+    const doc = win.document;
+    doc.open();
+    doc.write(`<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title></title><style>${P.css}</style></head><body><img id="pv-img" alt="" hidden><video id="pv-video" controls playsinline hidden></video><p id="pv-empty"></p></body></html>`);
+    doc.close();
+    doc.title = L.previewTitle;
+    win.addEventListener("pagehide", () => { if (this.win === win) this.forget(); });
+    this.key = null;
+    this.show(item);
+    this.paintButtons();
+  }
+
+  close() {
+    const win = this.win;
+    this.forget();
+    try { if (win && !win.closed) win.close(); } catch (e) { console.debug("[Stillframe] PreviewWindow.js: 無視したエラー", e); }
+  }
+
+  forget() {
+    this.win = null;
+    this.key = null;
+    this.token++;
+    if (this.url) { URL.revokeObjectURL(this.url); this.url = ""; }
+    this.paintButtons();
+  }
+
+  paintButtons() {
+    const on = this.open;
+    for (const b of PanelWindow.queryAll("[data-preview-pop]")) {
+      b.classList.toggle("is-detached", on);
+      b.setAttribute("aria-pressed", String(on));
+      b.title = on ? L.previewBack : L.previewPop;
+      b.setAttribute("aria-label", b.title);
+    }
+  }
+
+  // 選んだ画像を出す（同じ画像なら読み直さない）
+  async show(item) {
+    if (!this.open) return;
+    const key = item?.key || "";
+    if (key === this.key) return;
+    this.key = key;
+    const token = ++this.token;
+    const doc = this.win.document;
+    const img = doc.getElementById("pv-img"), video = doc.getElementById("pv-video"), empty = doc.getElementById("pv-empty");
+    if (!img) return;
+    const isVideo = item?.rec?.kind === "video";
+    let src = "";
+    if (item?.ses) src = item.ses.url;
+    else if (item?.rec) {
+      const file = await this.app.indexer.file(item.rec);
+      if (token !== this.token) return;
+      if (file) src = URL.createObjectURL(file);
+    }
+    if (this.url) URL.revokeObjectURL(this.url);
+    this.url = item?.ses ? "" : src;
+    doc.title = item ? item.rec?.fileName || dateText(item.ses?.createdAt) : L.previewTitle;
+    video.pause();
+    img.hidden = isVideo || !src;
+    video.hidden = !isVideo || !src;
+    if (isVideo) { img.removeAttribute("src"); video.src = src; } else { video.removeAttribute("src"); if (src) img.src = src; else img.removeAttribute("src"); }
+    empty.textContent = src ? "" : item ? L.previewMissing : L.previewNone;
+  }
+}
+
 // ===== STILLFRAME: LEFT PANEL (GENERATION FORM) =====
 class LeftPanel {
   constructor(app) {
@@ -7449,6 +7549,7 @@ class Gallery {
     this.selected = key;
     this.paintSel();
     this.app.right.show("detail");
+    this.app.preview.show(this.find(key));
   }
 
   groupOf(item) {
@@ -8155,7 +8256,11 @@ class RightPanel {
       return;
     }
     const body = Detail.body(app, item, (url) => { this.detailUrl = url; });
-    this.root.replaceChildren(Form.section("detail", item.rec?.fileName || dateText(item.ses?.createdAt), body));
+    // ファイル名の右に、画像だけを別ウィンドウに出すボタン
+    const pop = h("button", { class: "panel-pop preview-pop", type: "button", "data-preview-pop": "", onclick: () => app.preview.toggle(app.gallery.find(app.gallery.selected)) });
+    this.root.replaceChildren(Form.section("detail", item.rec?.fileName || dateText(item.ses?.createdAt), body, [pop]));
+    app.preview.paintButtons();
+    app.preview.show(item);
     Detail.paintMulti(app);
   }
 }
@@ -9668,6 +9773,7 @@ class App {
     this.gallery = new Gallery(this);
     this.right = new RightPanel(this);
     this.viewer = new Viewer(this);
+    this.preview = new PreviewWindow(this);
     this.settingsDlg = new SettingsDialog(this);
     this.numbers = NumberControl.watch(document.body);
     this.panelWindows = {};
@@ -9724,7 +9830,7 @@ class App {
     this.queue.destroy();
     this.watch.destroy();
     this.numbers.disconnect();
-    for (const part of [...Object.values(this.panelWindows), this.bag, this.left, this.gallery, this.right, this.viewer, this.settingsDlg, this.thumbs, this.variantDlg, this.maskDlg, this.compareDlg, this.pickDlg]) part.destroy();
+    for (const part of [...Object.values(this.panelWindows), this.bag, this.left, this.gallery, this.right, this.viewer, this.preview, this.settingsDlg, this.thumbs, this.variantDlg, this.maskDlg, this.compareDlg, this.pickDlg]) part.destroy();
     for (const s of this.session) URL.revokeObjectURL(s.url);
   }
 

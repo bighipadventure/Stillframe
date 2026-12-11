@@ -758,11 +758,15 @@ textarea.simple-area { max-height: 480px; min-height: 120px; font-family: var(--
 .chip[aria-pressed="true"], .chip[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
 .tag-chip { display: inline-flex; align-items: center; gap: 2px; min-height: 24px; padding: 0 2px 0 10px; border-radius: 999px; background: var(--control); font-size: 12px; }
 .tag-chip button { min-height: 20px; width: 20px; padding: 0; border-radius: 50%; background: transparent; font-size: 11px; }
-.kv dd.long { white-space: pre-wrap; max-height: 180px; overflow: auto; }
+/* 長い文（プロンプトなど）は枠でスクロールさせず、全文を出して詳細全体の1つのスクロールで読む */
+.kv dd.long { white-space: pre-wrap; }
 /* 各項目の右端の「左パネルに送る」ボタン（モノクロのアイコンだけ） */
 .kv dd.has-send { display: flex; align-items: flex-start; gap: 6px; }
 .kv-val { flex: 1 1 auto; min-width: 0; }
-.kv-val.long { white-space: pre-wrap; max-height: 180px; overflow: auto; }
+.kv-val.long { white-space: pre-wrap; }
+/* 「←」にマウスを重ねたら、その行（見出しと値）をうっすら強調する */
+.kv dd.has-send:has(.kv-send:hover), .kv dt:has(+ dd.has-send .kv-send:hover) { background: var(--control); }
+.kv dt:has(+ dd.has-send) { padding-left: 4px; margin-left: -4px; }
 button.kv-send { flex: none; min-width: 24px; min-height: 22px; padding: 0 4px; margin-top: -2px; color: var(--muted); }
 button.kv-send:hover { color: var(--ink); background: var(--control-hover); }
 .kv-send > .i-send { width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
@@ -1046,6 +1050,7 @@ dialog#pick-dlg { width: min(1800px, 97vw); }
 .pick-item .card-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pick-item.sel, .pick-item.sel:hover { border-color: var(--accent); box-shadow: none; background: var(--accent-soft); }
 .pick-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pick-item.sel:focus-visible { outline: none; }
 .pick-check { flex: none; margin: 0; }
 .pick-star { min-height: 26px; padding: 0; font-size: 14px; }
 .pick-star[aria-pressed="true"], .pick-name-star[aria-pressed="true"] { color: var(--lamp); }
@@ -1108,6 +1113,10 @@ button.pick-open:disabled { opacity: .45; }
 .psec-body > .prop + .size-grid, .psec-body > label.field + label.field { border-top: none; }
 .psec-body > label.field + label.field { padding-top: 0; }
 #right-panel .kv > dt:not(:first-of-type), #right-panel .kv > dt:not(:first-of-type) + dd, #viewer-info .kv > dt:not(:first-of-type), #viewer-info .kv > dt:not(:first-of-type) + dd { border-top: 1px solid var(--divider); padding-top: 4px; }
+
+/* ===== STILLFRAME: FULL TEXT CHIP (FOLLOWS THE MOUSE) ===== */
+/* 「…」で見切れた文字の全文。マウスに付いてくる。アプリに合わせたモノクロの平らな見た目 */
+.overflow-tip { position: fixed; inset: auto; left: 0; top: 0; margin: 0; border: none; overflow: visible; max-width: min(560px, calc(100vw - 16px)); padding: 5px 9px; border-radius: var(--radius-xs, 4px); background: var(--ink); color: var(--surface, #fff); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
 
 /* ===== APP DIALOG（alert / confirm / prompt の代わり。shared/js/AppDialog.js） ===== */
 dialog.app-dlg {
@@ -1434,7 +1443,7 @@ const USER_SETTINGS = {
   videoFile: /\.(mp4|webm|m4v)$/i,
   video: { hashBytes: 1048576, thumbAt: 0.5, timeoutMs: 15000, mime: { mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm" }, metaFormat: "stillmotion-metadata", mainModelKeys: ["unet_name", "ckpt_name", "model_name"] },
   watch: { pollMs: 10000, debounceMs: 800 },
-  overflowTitle: { depth: 4, slack: 1, inputTypes: ["text", "search", "url", "email"] },
+  overflowTitle: { depth: 4, slack: 1, gap: 12, inputTypes: ["text", "search", "url", "email"] },
   loraShortHash: 12,
   modelFile: /\.(safetensors|ckpt|pt|pth|bin|gguf|sft)$/i,
   hashChars: 32,
@@ -6502,8 +6511,10 @@ class OverflowTitle {
 
   static measure(text, cs) {
     this.ctx ||= document.createElement("canvas").getContext("2d");
-    this.ctx.font = cs.font;
-    return this.ctx.measureText(text).width;
+    // Chrome は font（まとめた書き方）を空で返すことがあるので、部品から組み立てる。字間も足す
+    this.ctx.font = cs.font || `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const spacing = parseFloat(cs.letterSpacing) || 0;
+    return this.ctx.measureText(text).width + spacing * text.length;
   }
 
   static clipped(el) {
@@ -6525,11 +6536,56 @@ class OverflowTitle {
     return over ? (el.innerText || el.textContent || "").trim() : "";
   }
 
-  static apply(el, text) {
-    if (!el.dataset.autoTitle) el.dataset.baseTitle = el.getAttribute("title") || "";
-    const base = el.dataset.baseTitle;
-    el.title = !base || base === text ? text : base.includes(text) ? base : `${text}\n${base}`;
+  // 見切れた全文は、マウスに付いてくるチップで出す。重ねている間は元の title（説明）を外し、チップの2行目に出す
+  static cur = null;
+
+  static tip(doc) {
+    let t = doc.getElementById("overflow-tip");
+    if (!t) {
+      t = doc.createElement("div");
+      t.id = "overflow-tip";
+      t.className = "overflow-tip";
+      t.setAttribute("role", "tooltip");
+      // popover にして最前面（top layer）に出す。開いているダイアログの上にも出せる
+      t.popover = "manual";
+      doc.body.append(t);
+    }
+    return t;
+  }
+
+  static show(el, text, e) {
+    if (this.cur !== el) this.leave();
+    const base = el.dataset.autoTitle ? el.dataset.baseTitle : el.getAttribute("title") || "";
+    el.dataset.baseTitle = base;
     el.dataset.autoTitle = "1";
+    el.removeAttribute("title");
+    const tip = this.tip(el.ownerDocument);
+    tip.textContent = !base || base === text ? text : base.includes(text) ? base : `${text}\n${base}`;
+    // 新しく重ねるたびに出し直す（あとから開いたダイアログより前に出すため）
+    if (tip.matches(":popover-open")) tip.hidePopover();
+    tip.showPopover();
+    this.cur = el;
+    this.move(e);
+  }
+
+  static move(e) {
+    const el = this.cur;
+    if (!el || !e || e.clientX === undefined) return;
+    const tip = this.tip(el.ownerDocument), win = el.ownerDocument.defaultView, g = S.overflowTitle.gap;
+    const w = tip.offsetWidth, hgt = tip.offsetHeight;
+    let x = e.clientX + g, y = e.clientY + g * 1.5;
+    if (x + w > win.innerWidth - 4) x = Math.max(4, e.clientX - g - w);
+    if (y + hgt > win.innerHeight - 4) y = Math.max(4, e.clientY - g - hgt);
+    tip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+
+  static leave() {
+    const el = this.cur;
+    this.cur = null;
+    if (!el) return;
+    const tip = this.tip(el.ownerDocument);
+    if (tip.matches(":popover-open")) tip.hidePopover();
+    this.reset(el);
   }
 
   static reset(el) {
@@ -6542,11 +6598,17 @@ class OverflowTitle {
 
   static hover(e) {
     let el = e.target?.nodeType === 1 ? e.target : e.target?.parentElement;
+    if (this.cur && this.cur.contains(el) && this.cur !== el && !this.clipped(el)) { this.move(e); return; }
     for (let i = 0; el && i < S.overflowTitle.depth; i++, el = el.parentElement) {
       const text = this.clipped(el);
-      if (text) { this.apply(el, text); return; }
-      this.reset(el);
+      if (text) { this.show(el, text, e); return; }
     }
+    this.leave();
+  }
+
+  // マウスが窓の外に出たら消す
+  static out(e) {
+    if (!e.relatedTarget) this.leave();
   }
 }
 
@@ -8880,15 +8942,31 @@ class PickDialog {
     this.cur = "";
     this.bag = new Listeners();
     this.bag.on(this.dlg, "click", (e) => { if (e.target.closest("[data-close]")) this.dlg.close(); });
+    this.bag.on(this.dlg, "keydown", (e) => this.onKey(e));
     this.bag.on(this.dlg, "close", () => { const done = this.spec?.onClose; if (this.spec) this.spec.onClose = null; done?.(); });
   }
 
   destroy() { this.bag.destroy(); }
 
+  // ↑↓ で一覧の選択を1つずつ動かす（検索欄にいても動かす。複数行の欄・選択欄・数値欄はその欄の操作を優先する）
+  onKey(e) {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.target.closest("textarea, select, input[type=number], input[type=range]")) return;
+    const items = [...this.body.querySelectorAll(".pick-list .pick-item")];
+    if (!items.length) return;
+    e.preventDefault();
+    const at = items.findIndex((el) => el.dataset.value === this.cur);
+    const next = items[Math.max(0, Math.min(items.length - 1, at < 0 ? 0 : at + (e.key === "ArrowDown" ? 1 : -1)))];
+    next.click();
+    next.focus({ preventScroll: true });
+    next.scrollIntoView({ block: "nearest" });
+  }
+
   open({ kind, value, onDecide, multi = false, chosen = [], onToggle, action, onClose, onPick }) {
     this.spec = { kind, value, onDecide, multi, chosen: new Set(chosen), onToggle, action, onClose, onPick };
-    const list = this.list();
-    this.cur = list.includes(value) ? value : list[0] || "";
+    // 今の値が一覧にあればそれ、無ければ選んでいる並び順のいちばん上を選ぶ
+    const order = this.sorted().map((it) => it.id);
+    this.cur = order.includes(value) ? value : order[0] || "";
     $("pick-title").textContent = L.pick.title[kind];
     this.render();
     if (!this.dlg.open) this.dlg.showModal();
@@ -9744,6 +9822,11 @@ class App {
     this.bag.on(window, "focus", () => this.rescanOnReturn());
     this.bag.on(document, "pointerdown", () => this.grantOnFirstClick(), { capture: true });
     this.bag.on(document, "mouseover", PanelWindow.mirror("mouseover", (e) => OverflowTitle.hover(e)), { capture: true });
+    this.bag.on(document, "mousemove", PanelWindow.mirror("mousemove", (e) => OverflowTitle.move(e)), { capture: true, passive: true });
+    this.bag.on(document, "mouseout", PanelWindow.mirror("mouseout", (e) => OverflowTitle.out(e)), { capture: true });
+    // 押したとき（プルダウンを開くなど）・スクロールしたときは、チップを消す
+    this.bag.on(document, "pointerdown", PanelWindow.mirror("pointerdown", () => OverflowTitle.leave()), { capture: true });
+    this.bag.on(document, "wheel", PanelWindow.mirror("wheel", () => OverflowTitle.leave()), { capture: true, passive: true });
     this.bag.on(document, "visibilitychange", () => { if (document.visibilityState === "visible") this.rescanOnReturn(); });
     const runCount = h("input", { type: "number", min: S.limits.batchCount[0], max: S.limits.batchCount[1], value: this.work.batchCount || 1, "aria-label": L.runCount, "data-batch-count": "" });
     this.bag.on(runCount, "change", () => this.setBatchCount(runCount.value, runCount));

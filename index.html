@@ -745,6 +745,9 @@ textarea.simple-area { max-height: 480px; min-height: 120px; font-family: var(--
 .viewer-stage video { max-width: 100%; max-height: 100%; }
 .da-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .da-grid button { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 画像の Checkpoint・LoRA だけを左パネルへ（追加／上書き） */
+.da-take { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.da-take button { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .da-grid > :last-child:nth-child(odd):not(.da-pair), .da-grid > :nth-last-child(3):nth-child(odd):has(~ .da-pair) { grid-column: 1 / -1; }
 .star-btn { min-width: 32px; font-size: 16px; }
 .star-btn[aria-pressed="true"] { color: var(--lamp); }
@@ -1024,27 +1027,26 @@ select { -webkit-appearance: none; appearance: none; padding-left: 12px; padding
 body.no-help :is(.note:not(.keep), .lead, .mp-note, .mp-status:not(.off)):not(#settings-body[data-pane="guide"] *):not(#settings-body[data-pane="help"] *) { display: none !important; }
 
 /* ===== STILLFRAME: PICK DIALOG ===== */
-.pick-body { display: grid; grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; min-height: 0; overflow: hidden; }
+dialog#pick-dlg { width: min(1800px, 97vw); }
+.pick-body { display: grid; grid-template-columns: minmax(380px, 34%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; min-height: 0; overflow: hidden; }
 .pick-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-.pick-list { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; overflow: auto; min-height: 120px; border: 1px solid var(--line); border-radius: var(--radius-s); padding: 4px; }
-.pick-item { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px; border-radius: var(--radius-xs); cursor: pointer; font-size: 12px; }
-.pick-item:hover { background: var(--control); }
-.pick-item > .clip { flex: 1; min-width: 0; }
-.pick-item .card-warn { position: static; flex: none; }
-.pick-item.missing > .clip { opacity: .6; }
-.pick-check { flex: none; }
-.pick-item.sel, .pick-item.sel:hover { background: var(--accent-soft); color: var(--on-accent-soft); font-weight: 600; }
-.pick-item:focus-visible { outline: none; }
-.pick-used { flex: none; font-size: 10px; padding: 0 6px; border-radius: 999px; background: var(--chip); color: var(--muted); }
+/* 一覧は右パネルと同じカード。選んでいるものは枠と淡い色で示す */
+.pick-list { flex: 1 1 auto; display: flex; flex-direction: column; gap: 6px; overflow: auto; min-height: 120px; padding: 2px; }
+.pick-item { flex: none; cursor: pointer; }
+.pick-item .card-thumb { width: 72px; height: 72px; }
+.pick-item .card-title.clip { display: block; }
+.pick-item .card-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick-item.sel, .pick-item.sel:hover { border-color: var(--accent); box-shadow: none; background: var(--accent-soft); }
+.pick-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pick-check { flex: none; margin: 0; }
+.pick-star { min-height: 26px; padding: 0; font-size: 14px; }
+.pick-star[aria-pressed="true"], .pick-name-star[aria-pressed="true"] { color: var(--lamp); }
 .pick-tools .lora-tools { gap: 6px; }
-.pick-now { flex: none; font-size: 10px; padding: 0 6px; border-radius: 999px; background: var(--ok-soft); color: var(--ink); }
 .pick-detail { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; overflow: auto; }
 .pick-head-text { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: none; }
 .pick-name { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
 .pick-name-row { display: flex; align-items: center; gap: 4px; }
 .pick-name-row .pick-name { min-width: 0; }
-.pick-star { flex: none; min-width: 24px; min-height: 24px; padding: 0; font-size: 14px; }
-.pick-star[aria-pressed="true"], .pick-name-star[aria-pressed="true"] { color: var(--lamp); }
 .pick-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--thumb, 110px), 1fr)); gap: 6px; }
 #pick-foot { justify-content: space-between; align-items: center; gap: 12px; }
 .pick-chosen { font-size: 12px; color: var(--muted); min-width: 0; }
@@ -1072,8 +1074,10 @@ details[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
 .job-run-one { display: flex; }
 
 /* ===== STILLFRAME: PICK BUTTON ===== */
-button.pick-open { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 700; }
-button.pick-open:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); color: var(--on-primary); }
+/* 「画像で選ぶ」は虫めがねのアイコンだけの、モノクロで平らなボタン */
+button.pick-open { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; padding: 0 7px; background: var(--control); border-color: transparent; color: var(--ink); }
+button.pick-open:hover:not(:disabled) { background: var(--control-hover); border-color: transparent; color: var(--ink); }
+button.pick-open:disabled { opacity: .45; }
 
 /* ===== STILLFRAME: CELL TRASH ===== */
 .cell-trash { position: absolute; top: 6px; right: 6px; z-index: 4; width: 24px; height: 24px; min-height: 0; padding: 0; border-radius: 50%; border: none; background: rgba(0, 0, 0, .6); color: #fff; font-size: 12px; line-height: 1; opacity: 0; transition: opacity .12s, background-color .12s; }
@@ -1731,6 +1735,10 @@ const USER_SETTINGS = {
     restoreTitle: "この画像の設定（Checkpoint・数値・seed・プロンプト・LoRA）で生成欄を復元",
     sendPrompt: "プロンプトを送る",
     sendPromptTitle: "この画像のプロンプト・ネガティブ・LoRA だけを生成欄に送る（Checkpoint・数値・seed は今のまま）",
+    takeAdd: "Checkpoint・LoRA を追加",
+    takeAddTitle: "この画像の Checkpoint にして、LoRA を今の左パネルの LoRA に足す（同じ LoRA は画像の重みにする。プロンプト・数値・seed はそのまま）",
+    takeReplace: "Checkpoint・LoRA を上書き",
+    takeReplaceTitle: "この画像の Checkpoint にして、LoRA を今のものから画像の LoRA に入れ替える（プロンプト・数値・seed はそのまま）",
     zoom: "拡大",
     star: "お気に入り",
     tags: "タグ",
@@ -2188,6 +2196,8 @@ const USER_SETTINGS = {
     restored: "生成欄を「{name}」の設定にしました。",
     restoredMeta: "生成欄を「{name}」の設定にしました（PNG の生成情報から。プロンプトは改行ごとに上の行から入れました）。",
     restoreNoInfo: "この画像には生成情報がありません。",
+    modelLorasAdded: "「{name}」の Checkpoint と LoRA（{n} 個）を左パネルに追加しました（プロンプト・数値はそのまま）。",
+    modelLorasReplaced: "左パネルの Checkpoint と LoRA を「{name}」のもの（LoRA {n} 個）に上書きしました（プロンプト・数値はそのまま）。",
     restoreMissingModel: "（モデル「{model}」は接続先に無いので、選び直してください）",
     galleryEmptySession: "まだ生成していません。左で設定して「▶ 生成」を押すと、ここに並びます。",
     galleryEmpty: "条件に合う画像がありません。",
@@ -6675,7 +6685,8 @@ class LeftPanel {
   }
 
   static pickButton(onclick, disabled) {
-    return h("button", { class: "mini pick-open", type: "button", text: L.pick.button, title: L.pick.buttonTitle, "data-pick": "", disabled: !!disabled, onclick });
+    // 文字は出さず、虫めがねのアイコン（.icon-search）だけ。名前は aria-label と title で伝える
+    return h("button", { class: "mini pick-open icon-search", type: "button", title: L.pick.buttonTitle, "aria-label": L.pick.button, "data-pick": "", disabled: !!disabled, onclick });
   }
 
   static modelLabel(name) {
@@ -8160,6 +8171,9 @@ class Detail {
           h("button", { class: "primary", type: "button", text: L.restore, title: L.restoreTitle, "data-restore": "", onclick: () => app.restore(item) }),
           h("button", { class: "da-prompt", type: "button", text: L.sendPrompt, title: L.sendPromptTitle, "data-send-prompt": "", onclick: () => app.restore(item, true) })]),
         rec ? this.trashButton(app, item, rec) : null),
+      isVideo ? null : h("div", { class: "da-take" },
+        h("button", { type: "button", text: L.takeAdd, title: L.takeAddTitle, "data-take-add": "", onclick: () => app.takeModelLoras(item, false) }),
+        h("button", { type: "button", text: L.takeReplace, title: L.takeReplaceTitle, "data-take-replace": "", onclick: () => app.takeModelLoras(item, true) })),
       isVideo ? (viewer ? null : h("div", { class: "da-grid" }, h("button", { text: L.zoom, onclick: () => app.viewer.openItem(item) })))
         : h("div", { class: "da-grid" },
           viewer ? null : h("button", { text: L.zoom, onclick: () => app.viewer.openItem(item) }),
@@ -8918,14 +8932,20 @@ class PickDialog {
     if (this.app.cardState(`pick-${this.spec.kind}`).fav) this.paintList(this.body.querySelector(".pick-list"));
   }
 
+  // Civitai の情報を引くハッシュ（右パネルのカードと同じ作り方）
+  hashesOf(v, rec = this.app.loras.get(v)) {
+    const app = this.app;
+    if (this.spec.kind !== "model") return rec ? app.loraHashes(rec) : [];
+    const usage = app.usage.build();
+    const short = Cards.shortOf(v);
+    return [...new Set([...usage.hashes(usage.modelHash, LoraLib.key(Infotext.displayName(v))), ...(short ? [short] : [])])];
+  }
+
   info(v) {
     const app = this.app, P = L.pick;
     if (this.spec.kind === "model") {
-      const usage = app.usage.build();
-      const key = LoraLib.key(Infotext.displayName(v));
-      const short = (String(v).match(S.checkpointLabel.hash)?.[0] || "").replace(/[^0-9a-f]/gi, "").toLowerCase();
       const imgs = app.modelImages(v);
-      const hashes = [...new Set([...usage.hashes(usage.modelHash, key), ...(short ? [short] : [])])];
+      const hashes = this.hashesOf(v);
       const ms = app.modelSettings.get(v);
       return { imgs, hashes, rows: [[P.family, app.resolver.family(v).name], [P.used, fmt(P.usedN, { n: imgs.length })], [P.memo, ms?.note || ""]] };
     }
@@ -8979,21 +8999,41 @@ class PickDialog {
 
   paintList(box) {
     const sorted = this.sorted();
-    const usedOf = new Map(sorted.map((it) => [it.id, it.used]));
     const st = this.app.cardState(`pick-${this.spec.kind}`);
-    const items = sorted.map((it) => it.id);
     const select = (v) => { this.cur = v; this.spec.onPick?.(v); for (const b of box.children) { const on = b.dataset.value === v; b.classList.toggle("sel", on); b.setAttribute("aria-selected", String(on)); } this.paintDetail(); };
-    box.replaceChildren(...(items.length ? items.map((v) => {
-      const gone = this.missing?.has(v);
-      const check = this.spec.multi ? h("input", { type: "checkbox", class: "pick-check", checked: this.spec.chosen.has(v), disabled: gone && !this.spec.chosen.has(v), "aria-label": fmt(L.pick.check, { name: this.label(v) }), onclick: (e) => e.stopPropagation(), onchange: (e) => this.toggle(v, e.target.checked) }) : null;
-      return h("div", {
-        class: `pick-item${v === this.cur ? " sel" : ""}${gone ? " missing" : ""}`, role: "option", tabindex: "0", "aria-selected": String(v === this.cur), "data-value": v,
-        onclick: () => select(v), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(v); } },
-      }, check, gone ? h("span", { class: "card-warn", text: "!", title: L.cardMissing, "aria-label": L.cardMissing }) : null, h("span", { class: "clip", text: this.label(v) }),
-        this.starButton(v, "pick-star"),
-        st.sort === "used" && usedOf.get(v) ? h("span", { class: "pick-used", text: fmt(L.cardAdopted, { n: usedOf.get(v) }) }) : null,
-        !this.spec.multi && v === this.spec.value ? h("span", { class: "pick-now", text: L.pick.current }) : null);
-    }) : [h("p", { class: "note keep", text: L.pick.none })]));
+    box.replaceChildren(...(sorted.length ? sorted.map((it) => this.card(it, st, select)) : [h("p", { class: "note keep", text: L.pick.none })]));
+  }
+
+  // 一覧の1件。右パネルのカードと同じ見た目（サムネイル・名前・系統や分類・使用枚数）で、押すと右に詳しく出す
+  card(it, st, select) {
+    const app = this.app, v = it.id, kind = this.spec.kind;
+    const gone = this.missing?.has(v);
+    const badge = S.kindBadges[kind];
+    const trigger = kind === "lora" ? app.loraTrigger(it.rec) : "";
+    const info = app.civitai.info(this.hashesOf(v, it.rec));
+    const check = this.spec.multi ? h("input", { type: "checkbox", class: "pick-check", checked: this.spec.chosen.has(v), disabled: gone && !this.spec.chosen.has(v), "aria-label": fmt(L.pick.check, { name: this.label(v) }), onclick: (e) => e.stopPropagation(), onchange: (e) => this.toggle(v, e.target.checked) }) : null;
+    const cats = kind === "lora" ? (it.rec?.categories || []).map((c) => [(S.loraCategories.find(([id]) => id === c) || [c, c])[1], it.rec.inferred ? "lb-cat guess" : "lb-cat"]) : [];
+    const badges = [
+      !this.spec.multi && v === this.spec.value ? [L.pick.current, "lb-use pick-now"] : null,
+      st.sort === "used" && it.used ? [fmt(L.cardAdopted, { n: it.used }), "lb-used pick-used"] : null,
+      ...cats,
+      it.imgs.length ? [fmt(L.cardUsed, { n: it.imgs.length }), "lb-used"] : null,
+    ].filter(Boolean);
+    const meta = [kind === "model" ? fmt(L.cardFamily, { name: it.fam.name }) : "", info?.baseModel ? fmt(L.cardBase, { base: info.baseModel }) : ""].filter(Boolean);
+    const sel = v === this.cur;
+    return h("div", {
+      class: `fcard pick-item${sel ? " sel" : ""}${gone ? " missing" : ""}`, role: "option", tabindex: "0", "aria-selected": String(sel), "data-value": v,
+      onclick: () => select(v), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(v); } },
+    }, h("div", { class: "card-main" },
+      check,
+      gone ? h("span", { class: "card-warn", text: "!", title: L.cardMissing, "aria-label": L.cardMissing }) : null,
+      Cards.thumb(app, Cards.latest(it.imgs), info?.image),
+      h("div", { class: "card-body" },
+        h("div", { class: "card-title clip", text: this.label(v), title: this.label(v) }),
+        h("div", { class: "card-meta" }, h("span", { class: `kind-badge mk-${badge[1]}`, text: badge[0] }), ...meta.map((m) => h("span", { text: m }))),
+        badges.length ? h("div", { class: "card-meta" }, ...badges.map(([text, cls]) => h("span", { class: `link-badge ${cls}`, text }))) : null,
+        trigger ? h("div", { class: "card-sub", text: trigger, title: trigger }) : null),
+      this.starButton(v, "card-star pick-star")));
   }
 
   paintDetail() {
@@ -11170,6 +11210,44 @@ class AppGeneration {
     this.left.render();
     this.refreshCards();
     this.status(fmt(M.restoredMeta, { name }) + (model ? "" : fmt(M.restoreMissingModel, { model: meta.model })), model ? "ok" : "warn");
+  }
+
+  // 画像の Checkpoint と LoRA だけを左パネルへ（プロンプト・数値・seed は変えない）。replace=true は今の LoRA を外してから入れる
+  async takeModelLoras(item, replace = false) {
+    const w = this.work;
+    const name = item.rec?.fileName || dateText(item.ses?.createdAt);
+    const genKey = item.rec?.genKey || item.ses?.genKey;
+    const gen = item.ses?.gen || (genKey ? await this.db.get("generations", genKey) : null);
+    let srcModel = "", srcLoras = [];
+    if (gen) {
+      srcModel = gen.model || "";
+      srcLoras = (gen.loras || []).filter((l) => l.on !== false).map((l) => ({ name: l.name, weight: l.weight, trigger: l.trigger }));
+    } else {
+      const raw = item.rec?.raw || item.ses?.infotext || "";
+      const meta = raw ? PromptParser.parseA1111(raw) : PromptParser.empty();
+      if (meta.format === "none") { this.status(M.restoreNoInfo, "warn"); return; }
+      srcModel = meta.model || "";
+      srcLoras = PromptRows.tagsIn(PromptRows.splitInfotext(raw).prompt, this.res.loras || []).map((l) => ({ name: l.name, weight: l.weight }));
+    }
+    const models = this.res.models || [];
+    const model = srcModel ? ModelPanel.closest(models, srcModel) || models.find((m) => Infotext.displayName(m) === Infotext.displayName(srcModel)) || "" : "";
+    if (model) {
+      w.model = model;
+      if (!this.modelSeen[model]) { this.modelSeen[model] = Date.now(); this.saveModelSeen(); }
+    }
+    const taken = srcLoras.map((l) => {
+      const file = this.loraFileName(l.name);
+      const rec = this.loras.get(file);
+      return { name: file, weight: Number.isFinite(Number(l.weight)) ? Number(l.weight) : rec?.recommendedWeight ?? 1, on: true, trigger: l.trigger ?? this.loraTrigger(rec) };
+    });
+    const kept = replace ? [] : w.loras.filter((l) => !taken.some((t) => LoraTags.base(t.name) === LoraTags.base(l.name)));
+    w.loras = [...kept, ...taken];
+    this.saveWork();
+    this.left.render();
+    this.refreshCards();
+    const msg = fmt(replace ? M.modelLorasReplaced : M.modelLorasAdded, { name, n: taken.length });
+    const miss = srcModel && !model ? fmt(M.restoreMissingModel, { model: Infotext.displayName(srcModel) }) : "";
+    this.status(msg + miss, miss ? "warn" : "ok");
   }
 }
 installMixins(App, AppGeneration);

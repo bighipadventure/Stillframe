@@ -834,6 +834,15 @@ input.thumb-size { width: 110px; flex: none; margin: 0; }
 .viewer-strip .card-image { flex: none; width: 72px; height: 72px; }
 .date-group { display: inline-flex; gap: 6px; align-items: center; }
 .date-group [hidden] { display: none; }
+/* カードの右下の「← 使う／← 追加／外す」。モノクロで平ら。押しても詳しい中身は開かない */
+.card-main:has(> .card-act) { padding-bottom: 34px; }
+.card-act { position: absolute; right: 6px; bottom: 6px; z-index: 1; background: var(--control); border-color: transparent; color: var(--ink); }
+.card-act:hover:not(:disabled) { background: var(--control-hover); border-color: transparent; color: var(--ink); }
+.card-act.on { background: transparent; border-color: var(--line-strong); }
+.card-act:disabled { opacity: .55; }
+.pick-act { position: static; }
+/* 右パネルの一覧は、上の検索・絞り込みを常に見えるようにする（一覧だけがスクロールする） */
+#right-panel .psec-body > .lora-tools:has(+ #card-list) { position: sticky; top: 0; z-index: 3; margin: -12px -14px 0; padding: 12px 14px 10px; background: var(--surface); border-bottom: 1px solid var(--line); }
 
 /* ===== STILLFRAME: SETTINGS PAGES ===== */
 .fam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 10px; }
@@ -1676,6 +1685,7 @@ const USER_SETTINGS = {
       button: "画像で選ぶ",
       buttonTitle: "使った画像や情報を見ながら選びます",
       title: { model: "Checkpoint を選ぶ", lora: "LoRA を選ぶ" },
+      browseTitle: { model: "Checkpoint", lora: "LoRA" },
       fav: "{name} をお気に入りにする／外す",
       kind: { model: "モデル", lora: "LoRA" },
       search: "名前で探す",
@@ -2016,6 +2026,10 @@ const USER_SETTINGS = {
     cardUsed: "使用画像 {n}枚",
     cardHasSettings: "個別設定あり",
     cardInUse: "使用中",
+    cardAction: {
+      useModel: "← 使う", useModelTitle: "この Checkpoint を左パネルで使う（入力済みのプロンプトはそのまま）", modelInUse: "左パネルで使っている Checkpoint です",
+      addLora: "← 追加", addLoraTitle: "この LoRA を左パネルに追加する", removeLora: "外す", removeLoraTitle: "この LoRA を左パネルから外す",
+    },
     noThumb: "no image",
     loraApply: "使う",
     loraRemove: "外す",
@@ -2226,6 +2240,7 @@ const USER_SETTINGS = {
     restored: "生成欄を「{name}」の設定にしました。",
     restoredMeta: "生成欄を「{name}」の設定にしました（PNG の生成情報から。プロンプトは改行ごとに上の行から入れました）。",
     restoreNoInfo: "この画像には生成情報がありません。",
+    modelUsed: "Checkpoint を「{model}」にしました（プロンプトはそのまま）。",
     fieldSent: "「{name}」の{label}を左パネルに送りました（ほかの項目はそのまま）。",
     sendFieldMissingModel: "モデル「{model}」は接続先に無いので、送れませんでした。",
     modelLorasAdded: "「{name}」の Checkpoint と LoRA（{n} 個）を左パネルに追加しました（プロンプト・数値はそのまま）。",
@@ -7687,7 +7702,8 @@ class Cards {
         spec.badges.some(Boolean) ? h("div", { class: "card-meta" }, ...spec.badges.filter(Boolean).map(([text, cls]) => h("span", { class: `link-badge ${cls}`, text }))) : null,
         spec.sub ? h("div", { class: "card-sub", text: spec.sub }) : null,
         spec.memo ? h("div", { class: "card-memo", text: spec.memo, title: spec.memo }) : null),
-      star);
+      star,
+      spec.action || null);
     const el = h("div", { class: `fcard${spec.selected ? " sel" : ""}${spec.active ? " active" : ""}${spec.missing ? " missing" : ""}`, "data-key": spec.key }, head);
     head.addEventListener("click", () => spec.onClick());
     if (spec.selected) {
@@ -7701,6 +7717,35 @@ class Cards {
       el.append(h("div", { class: "card-detail" }, ...spec.detail().flat().filter(Boolean), h("div", { class: "card-foot" }, close)));
     }
     return el;
+  }
+
+  // カードの右下の「左パネルに反映」ボタン。Checkpoint は使う（プロンプトはそのまま）、LoRA は足す／外す
+  static action(app, kind, id, missing) {
+    const C = L.cardAction;
+    let label, title, run, disabled = !!missing, on = false;
+    if (kind === "model") {
+      on = app.work.model === id;
+      label = on ? L.cardInUse : C.useModel;
+      title = on ? C.modelInUse : C.useModelTitle;
+      disabled ||= on;
+      run = () => app.useModel(id);
+    } else {
+      on = app.work.loras.some((l) => LoraTags.base(l.name) === LoraTags.base(id) && l.on !== false);
+      label = on ? C.removeLora : C.addLora;
+      title = on ? C.removeLoraTitle : C.addLoraTitle;
+      if (on) disabled = false;
+      run = () => (on ? app.removeLora(id) : app.applyLora(id));
+    }
+    const b = h("button", { class: `mini card-act${on ? " on" : ""}`, type: "button", text: label, title, "aria-label": `${label}（${Infotext.displayName(id)}）`, "data-card-act": kind, disabled });
+    b.addEventListener("click", (e) => { e.stopPropagation(); run(); });
+    b.addEventListener("keydown", (e) => e.stopPropagation());
+    return b;
+  }
+
+  static modelHashes(app, title) {
+    const usage = app.usage.build();
+    const short = Cards.shortOf(title);
+    return [...new Set([...usage.hashes(usage.modelHash, LoraLib.key(Infotext.displayName(title))), ...(short ? [short] : [])])];
   }
 
   static memo(value, onSave) {
@@ -8098,35 +8143,56 @@ class RightPanel {
     const list = CardList.sort(CardList.filter(items, { query: st.query, fav: st.fav, cats: new Set(st.cats), missing: st.missing }), st.sort, st.dirs[st.sort]);
     if (!list.length) return this.empty(M.cardNoHit);
     return list.map((it) => {
-      const key = LoraLib.key(it.title);
-      const short = shortOf(it.id);
       const imgs = it.imgs;
-      const hashes = [...new Set([...usage.hashes(usage.modelHash, key), ...(short ? [short] : [])])];
+      const hashes = Cards.modelHashes(app, it.id);
       const info = app.civitai.info(hashes);
       const ms = it.ms;
       const hasSettings = !!(ms && (Object.keys(ms.overrides || {}).length || ms.prompt));
       return Cards.card(app, {
         key: it.id, title: it.title, kind: S.kindBadges.model, favorite: it.favorite, missing: it.missing,
-        selected: this.selected.model === it.id, active: app.work.model === it.id,
+        selected: false, active: app.work.model === it.id,
         thumbItem: Cards.latest(imgs), remoteThumb: info?.image,
         meta: [fmt(L.cardFamily, { name: it.fam.name }), info?.baseModel ? fmt(L.cardBase, { base: info.baseModel }) : ""],
         badges: [app.work.model === it.id ? [L.cardInUse, "lb-use"] : null, Cards.adoptedBadge(st, it.used), imgs.length ? [fmt(L.cardUsed, { n: imgs.length }), "lb-used"] : null, hasSettings ? [L.cardHasSettings, "lb-set"] : null],
         memo: ms?.note,
+        action: Cards.action(app, "model", it.id, it.missing),
         onFav: () => app.updateModelNote(it.id, { favorite: !it.favorite }),
-        onClick: () => { if (!it.missing) app.setModel(it.id); this.select("model", it.id); },
-        onClose: () => this.select("model", it.id),
-        detail: () => {
-          app.civitai.enqueue(hashes, true);
-          return [
-            it.missing ? h("p", { class: "msg warn", text: L.cardMissingNote }) : null,
-            it.missing ? null : Cards.folderRow(app.res.modelPaths?.[it.id]),
-            Cards.memo(ms?.note, (v) => app.updateModelNote(it.id, { note: v }, true)),
-            Cards.civitai(app, hashes, it.title),
-            Cards.images(app, imgs, "モデル", () => app.filterGallery({ model: it.title })),
-          ];
-        },
+        onClick: () => app.openCard("model", it.id),
       });
     });
+  }
+
+  // カードを押したときの詳しい中身（中央のダイアログの右側に出す）
+  modelDetail(id) {
+    const app = this.app;
+    const models = app.res.models || [];
+    const it = Cards.modelItem(app, app.usage.build(), id, !models.includes(id));
+    const hashes = Cards.modelHashes(app, id);
+    app.civitai.enqueue(hashes, true);
+    return [
+      it.missing ? h("p", { class: "msg warn", text: L.cardMissingNote }) : null,
+      it.missing ? null : Cards.folderRow(app.res.modelPaths?.[it.id]),
+      Cards.memo(it.ms?.note, (v) => app.updateModelNote(it.id, { note: v }, true)),
+      Cards.civitai(app, hashes, it.title),
+      Cards.images(app, it.imgs, "モデル", () => { app.pickDlg.dlg.close(); app.filterGallery({ model: it.title }); }),
+    ];
+  }
+
+  loraDetail(name) {
+    const app = this.app;
+    const rec = app.loras.get(name);
+    if (!rec) return [];
+    const it = Cards.loraItem(app, rec);
+    const hashes = app.loraHashes(rec);
+    app.civitai.enqueue(hashes, true);
+    return [
+      it.missing ? h("p", { class: "msg warn", text: L.cardMissingNote }) : null,
+      it.missing ? null : Cards.folderRow(rec.path),
+      this.loraEditor(rec),
+      Cards.memo(rec.note, (v) => app.updateLora(rec.name, { note: v }, true)),
+      Cards.civitai(app, hashes, rec.name),
+      Cards.images(app, it.imgs, "LoRA", () => { app.pickDlg.dlg.close(); app.filterGallery({ lora: LoraLib.key(rec.name) }); }),
+    ];
   }
 
   // LORA CARDS
@@ -8142,7 +8208,6 @@ class RightPanel {
     const applied = new Set(app.work.loras.map((l) => LoraTags.base(l.name)));
     return list.map((it) => {
       const rec = it.rec;
-      const key = LoraLib.key(rec.name);
       const imgs = it.imgs;
       const hashes = app.loraHashes(rec);
       const info = app.civitai.info(hashes);
@@ -8150,29 +8215,15 @@ class RightPanel {
       const trigger = app.loraTrigger(rec);
       return Cards.card(app, {
         key: it.id, title: it.title, kind: S.kindBadges.lora, favorite: it.favorite, missing: it.missing,
-        selected: this.selected.lora === it.id, active: on,
+        selected: false, active: on,
         thumbItem: Cards.latest(imgs), remoteThumb: info?.image,
         meta: [info?.baseModel ? fmt(L.cardBase, { base: info.baseModel }) : ""],
         badges: [on ? [L.cardInUse, "lb-use"] : null, Cards.adoptedBadge(st, it.used), ...rec.categories.map((c) => [(S.loraCategories.find(([id]) => id === c) || [c, c])[1], rec.inferred ? "lb-cat guess" : "lb-cat"]), imgs.length ? [fmt(L.cardUsed, { n: imgs.length }), "lb-used"] : null],
         sub: trigger,
         memo: rec.note,
+        action: Cards.action(app, "lora", rec.name, it.missing),
         onFav: () => app.updateLora(rec.name, { favorite: !rec.favorite }),
-        onClick: () => this.select("lora", it.id),
-        onClose: () => this.select("lora", it.id),
-        detail: () => {
-          app.civitai.enqueue(hashes, true);
-          return [
-            it.missing ? h("p", { class: "msg warn", text: L.cardMissingNote }) : null,
-            h("div", { class: "row" },
-              on ? h("button", { class: "mini", text: L.loraRemove, onclick: () => app.removeLora(rec.name) })
-                : h("button", { class: "mini primary", text: L.loraApply, disabled: it.missing, onclick: () => app.applyLora(rec.name) })),
-            it.missing ? null : Cards.folderRow(rec.path),
-            this.loraEditor(rec),
-            Cards.memo(rec.note, (v) => app.updateLora(rec.name, { note: v }, true)),
-            Cards.civitai(app, hashes, rec.name),
-            Cards.images(app, imgs, "LoRA", () => app.filterGallery({ lora: key })),
-          ];
-        },
+        onClick: () => app.openCard("lora", it.id),
       });
     });
   }
@@ -9067,12 +9118,13 @@ class PickDialog {
     next.scrollIntoView({ block: "nearest" });
   }
 
-  open({ kind, value, onDecide, multi = false, chosen = [], onToggle, action, onClose, onPick }) {
-    this.spec = { kind, value, onDecide, multi, chosen: new Set(chosen), onToggle, action, onClose, onPick };
+  // browse=true は右パネルのカードから開いたとき。選ぶ（決定）のではなく、詳しい中身を見て直し、左パネルに反映する
+  open({ kind, value, onDecide, multi = false, chosen = [], onToggle, action, onClose, onPick, browse = false }) {
+    this.spec = { kind, value, onDecide, multi, chosen: new Set(chosen), onToggle, action, onClose, onPick, browse };
     // 今の値が一覧にあればそれ、無ければ選んでいる並び順のいちばん上を選ぶ
     const order = this.sorted().map((it) => it.id);
     this.cur = order.includes(value) ? value : order[0] || "";
-    $("pick-title").textContent = L.pick.title[kind];
+    $("pick-title").textContent = (browse ? L.pick.browseTitle : L.pick.title)[kind];
     this.render();
     if (!this.dlg.open) this.dlg.showModal();
     this.body.querySelector(".pick-item.sel")?.scrollIntoView({ block: "nearest" });
@@ -9083,9 +9135,25 @@ class PickDialog {
     return ((this.spec.kind === "model" ? res.models : res.loras) || []).map(String);
   }
 
+  // 並び順・絞り込みの記録。カードから開いたときは右パネルの一覧と同じものを使う
+  get stateKey() { return this.spec.browse ? this.spec.kind : `pick-${this.spec.kind}`; }
+
+  // 開いているとき、中身を描き直す（文字を入力中なら、打っている途中を消さないよう描き直さない）
+  refresh() {
+    if (!this.dlg.open || !this.spec?.browse) return;
+    const active = this.dlg.ownerDocument.activeElement;
+    if (active && this.dlg.contains(active) && /^(INPUT|TEXTAREA)$/.test(active.tagName) && active.type !== "checkbox") return;
+    const list = this.body.querySelector(".pick-list");
+    const top = list?.scrollTop || 0, dtop = this.detailBox?.scrollTop || 0;
+    if (list) { this.paintList(list); list.scrollTop = top; }
+    this.paintDetail();
+    this.detailBox.scrollTop = dtop;
+    this.paintFoot();
+  }
+
   sorted() {
     const app = this.app, kind = this.spec.kind;
-    const st = app.cardState(`pick-${kind}`);
+    const st = app.cardState(this.stateKey);
     const items = kind === "model"
       ? this.list().map((m) => Cards.modelItem(app, app.usage.build(), m, false))
       : Cards.loraItems(app);
@@ -9099,7 +9167,7 @@ class PickDialog {
     const cats = kind === "lora" ? S.loraCategories : app.families.map((f) => [f.id, f.name]);
     const wrap = h("div", { class: "pick-tools" });
     const paint = () => {
-      const bar = Cards.toolbar(app, `pick-${kind}`, {
+      const bar = Cards.toolbar(app, this.stateKey, {
         cats, withCats: true, withMissing: kind === "lora", withFolderNote: true, catLabel: L.cardCatAll[kind],
         onChange: () => this.paintList(listBox), onSort: () => { paint(); this.paintList(listBox); },
       });
@@ -9130,7 +9198,7 @@ class PickDialog {
     for (const b of this.body.querySelectorAll("[data-fav]")) if (b.dataset.fav === v) Cards.paintStar(b, on);
     if (this.spec.kind === "model") await this.app.updateModelNote(v, { favorite: on });
     else await this.app.updateLora(v, { favorite: on });
-    if (this.app.cardState(`pick-${this.spec.kind}`).fav) this.paintList(this.body.querySelector(".pick-list"));
+    if (this.app.cardState(this.stateKey).fav) this.paintList(this.body.querySelector(".pick-list"));
   }
 
   // Civitai の情報を引くハッシュ（右パネルのカードと同じ作り方）
@@ -9166,6 +9234,7 @@ class PickDialog {
     this.body.replaceChildren(h("div", { class: "pick-side" }, this.toolbar(listBox), listBox), this.detailBox);
     this.paintList(listBox);
     this.paintDetail();
+    if (this.spec.browse) { this.paintFoot(); return; }
     if (this.spec.multi) {
       this.foot.replaceChildren(
         h("span", { class: "pick-chosen clip", id: "pick-chosen" }),
@@ -9176,6 +9245,16 @@ class PickDialog {
     this.foot.replaceChildren(
       h("span", { class: "pick-chosen clip", id: "pick-chosen", text: this.label(this.cur) }),
       h("button", { class: "primary", type: "button", "data-pick-decide": "", text: P.decide, disabled: !this.cur, onclick: () => this.decide() }));
+  }
+
+  // カードから開いたときの下の段: 名前と「左パネルに反映」
+  paintFoot() {
+    if (!this.spec.browse) return;
+    const v = this.cur;
+    this.foot.replaceChildren(
+      h("span", { class: "pick-chosen clip", id: "pick-chosen", text: this.label(v) }),
+      v ? Cards.action(this.app, this.spec.kind, v, this.missing?.has(v)) : h("span"));
+    this.foot.querySelector(".card-act")?.classList.add("pick-act");
   }
 
   paintChosen() {
@@ -9200,8 +9279,8 @@ class PickDialog {
 
   paintList(box) {
     const sorted = this.sorted();
-    const st = this.app.cardState(`pick-${this.spec.kind}`);
-    const select = (v) => { this.cur = v; this.spec.onPick?.(v); for (const b of box.children) { const on = b.dataset.value === v; b.classList.toggle("sel", on); b.setAttribute("aria-selected", String(on)); } this.paintDetail(); };
+    const st = this.app.cardState(this.stateKey);
+    const select = (v) => { this.cur = v; this.spec.onPick?.(v); for (const b of box.children) { const on = b.dataset.value === v; b.classList.toggle("sel", on); b.setAttribute("aria-selected", String(on)); } this.paintDetail(); this.paintFoot(); };
     box.replaceChildren(...(sorted.length ? sorted.map((it) => this.card(it, st, select)) : [h("p", { class: "note keep", text: L.pick.none })]));
   }
 
@@ -9215,7 +9294,7 @@ class PickDialog {
     const check = this.spec.multi ? h("input", { type: "checkbox", class: "pick-check", checked: this.spec.chosen.has(v), disabled: gone && !this.spec.chosen.has(v), "aria-label": fmt(L.pick.check, { name: this.label(v) }), onclick: (e) => e.stopPropagation(), onchange: (e) => this.toggle(v, e.target.checked) }) : null;
     const cats = kind === "lora" ? (it.rec?.categories || []).map((c) => [(S.loraCategories.find(([id]) => id === c) || [c, c])[1], it.rec.inferred ? "lb-cat guess" : "lb-cat"]) : [];
     const badges = [
-      !this.spec.multi && v === this.spec.value ? [L.pick.current, "lb-use pick-now"] : null,
+      !this.spec.multi && !this.spec.browse && v === this.spec.value ? [L.pick.current, "lb-use pick-now"] : null,
       st.sort === "used" && it.used ? [fmt(L.cardAdopted, { n: it.used }), "lb-used pick-used"] : null,
       ...cats,
       it.imgs.length ? [fmt(L.cardUsed, { n: it.imgs.length }), "lb-used"] : null,
@@ -9234,7 +9313,8 @@ class PickDialog {
         h("div", { class: "card-meta" }, h("span", { class: `kind-badge mk-${badge[1]}`, text: badge[0] }), ...meta.map((m) => h("span", { text: m }))),
         badges.length ? h("div", { class: "card-meta" }, ...badges.map(([text, cls]) => h("span", { class: `link-badge ${cls}`, text }))) : null,
         trigger ? h("div", { class: "card-sub", text: trigger, title: trigger }) : null),
-      this.starButton(v, "card-star pick-star")));
+      this.starButton(v, "card-star pick-star"),
+      this.spec.multi ? null : Cards.action(app, kind, v, gone)));
   }
 
   paintDetail() {
@@ -9244,6 +9324,13 @@ class PickDialog {
     const decide = this.foot.querySelector("[data-pick-decide]");
     if (decide) decide.disabled = !v || !!this.missing?.has(v);
     if (!v) { this.detailBox.replaceChildren(); return; }
+    if (this.spec.browse) {
+      const more = this.spec.kind === "model" ? app.right.modelDetail(v) : app.right.loraDetail(v);
+      this.detailBox.replaceChildren(
+        h("div", { class: "pick-head-text" }, h("div", { class: "pick-name-row" }, h("h3", { class: "pick-name", text: this.label(v) }), this.starButton(v, "pick-name-star")), Detail.kv(this.info(v).rows.filter(([k]) => k === L.pick.used || k === L.pick.family))),
+        ...more.flat().filter(Boolean));
+      return;
+    }
     const info = this.info(v);
     app.civitai.enqueue(info.hashes, true);
     const kind = P.kind[this.spec.kind];
@@ -10423,6 +10510,7 @@ class AppCards {
   }
 
   refreshCards() {
+    this.pickDlg?.refresh();
     const active = document.activeElement;
     const list = PanelWindow.query("#card-list");
     if (list && active && list.contains(active) && /^(INPUT|TEXTAREA)$/.test(active.tagName)) { this.onCivitai(); return; }
@@ -10437,6 +10525,8 @@ class AppCards {
 
   openCard(tab, key) {
     if (this.viewer.dlg?.open) this.viewer.dlg.close();
+    // Checkpoint と LoRA は、中央のダイアログ（左にカードの一覧、右に詳しい中身）で開く
+    if (tab === "model" || tab === "lora") { this.pickDlg.open({ kind: tab, value: key, browse: true }); return; }
     this.right.selected[tab] = key;
     this.right.show(tab);
     requestAnimationFrame(() => PanelWindow.query(`#card-list .fcard[data-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" }));
@@ -10650,6 +10740,16 @@ class AppCards {
     const w = this.work;
     w.simple[kind] = text;
     this.saveWork();
+  }
+
+  // カードの「使う」。Checkpoint だけを切り替え、入力済みのプロンプトは消さない
+  useModel(model) {
+    if (!(this.res.models || []).includes(model)) return;
+    this.switchModelOnly(model);
+    this.saveWork();
+    this.left.render();
+    this.refreshCards();
+    this.status(fmt(M.modelUsed, { model: Infotext.displayName(model) }), "ok");
   }
 
   applyLora(name) {

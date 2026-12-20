@@ -1086,8 +1086,6 @@ dialog#pick-dlg { width: min(1800px, 97vw); }
 @media (max-width: 760px) { .pick-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; overflow: auto; } .pick-list { max-height: 50dvh; } }
 
 /* ===== STILLFRAME: STYLE DIALOG ===== */
-.prow-style { grid-template-columns: 36px minmax(0, 1fr) auto; }
-.simple-style { display: flex; justify-content: flex-end; }
 .style-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
 button.style-item { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 4px; height: auto; padding: 10px 12px; text-align: left; white-space: normal; }
 button.style-item[aria-pressed="true"], button.style-item[aria-pressed="true"]:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
@@ -1845,8 +1843,6 @@ const USER_SETTINGS = {
     reelOpen: "投稿を開く",
     cardSearch: "名前・メモ・トリガーで探す",
     cardFav: "お気に入り",
-    translate: "日本語を英語に翻訳",
-    translateTitle: "日本語で書いた部分を、文章AIで英語にします（辞書にある言葉は文章AIを使わずに置き換えます）",
     variantFrom: "この画像を起点に微差分",
     reelSend: "Prompt Reel に投稿",
     motionSend: "Stillmotion で動画に",
@@ -2135,7 +2131,7 @@ const USER_SETTINGS = {
       test: { title: "4. 接続を確認する" },
     },
     llm: { lead: "日本語で書いたプロンプトを英語にする文章AI（ローカルのLLM）の接続先です。他の Still アプリと同じく、OpenAI 互換のサーバー（既定は LM Studio / Bionic）につなぎます。変えるとすぐに保存されます。", cors: "④ 文章AIのサーバーで CORS をオンにする", corsNote: "LM Studio / Bionic: サーバーを起動し「Enable CORS」（Bionic は「CORS」）をオン。Ollama: 環境変数 OLLAMA_ORIGINS に {origin} を設定して起動し直す。KoboldCpp は設定不要です。" },
-    dict: { lead: "プロンプト欄の「日本語を英語に翻訳」と、生成の直前の自動翻訳の設定です。辞書に登録した言葉は、文章AIを使わずにすぐ置き換えます。文章AIが訳した言葉も自動で辞書に入るので、使うほど速くなります。", autoTitle: "① 生成の直前の自動翻訳", auto: "生成・微差分・ジョブ追加の前に、残っている日本語を自動で英語にする", autoNote: "英語にできなかった日本語が残ったときは、生成を止めて知らせます。", listTitle: "② 対訳の辞書（{n} 語）", search: "日本語・英語で探す", jaPh: "日本語（例: 赤い髪）", enPh: "英語（例: red hair）", add: "登録", use: "「{ja}」を辞書で使う", useTitle: "オフにすると、この言葉は辞書で置き換えず、文章AIで訳します（登録は残ります）", meta: "{n} 回・{by}", byHand: "手で登録", byLlm: "文章AI", empty: "まだ登録がありません。", max: 300 },
+    dict: { lead: "プロンプト欄に日本語で書いた部分を、生成の直前に自動で英語にする設定です。辞書に登録した言葉は、文章AIを使わずにすぐ置き換えます。文章AIが訳した言葉も自動で辞書に入るので、使うほど速くなります。", autoTitle: "① 生成の直前の自動翻訳", auto: "生成・微差分・ジョブ追加の前に、残っている日本語を自動で英語にする", autoNote: "英語にできなかった日本語が残ったときは、生成を止めて知らせます。", listTitle: "② 対訳の辞書（{n} 語）", search: "日本語・英語で探す", jaPh: "日本語（例: 赤い髪）", enPh: "英語（例: red hair）", add: "登録", use: "「{ja}」を辞書で使う", useTitle: "オフにすると、この言葉は辞書で置き換えず、文章AIで訳します（登録は残ります）", meta: "{n} 回・{by}", byHand: "手で登録", byLlm: "文章AI", empty: "まだ登録がありません。", max: 300 },
     conn: { comfyNote: "ComfyUI では、系統ごとのワークフロー（SDXL 系は Checkpoint、Anima・MOSS は Diffusion Model＋Text Encoder＋VAE）を Stillframe が組み立てて送ります。diffusion_models フォルダのモデルは「unet/」付きで一覧に出ます。生成した画像は ComfyUI の output フォルダに保存されるので、そのフォルダも「フォルダ」でつないでください。", lead: "画像を作る SD WebUI（Forge Neo）の接続先です。つながると、モデル・VAE・Text Encoder・LoRA・Sampler・Upscaler の一覧を接続先から読み込みます。変えるとすぐに保存され、次に開いたときも使います。", connTitle: "① 接続先", modelTitle: "② モデル", saved: "生成した画像は、画像AIの標準の場所に保存されます（Stability Matrix では {folder}）。" },
     reel: {
       lead: "Prompt Reel と同じ仕組みで、モデル・LoRA の情報（モデル名・ベースモデル・トリガーワード・配布ページ）を調べます。画像の生成情報に書かれたハッシュで CivitAI を引き、結果は Prompt Reel のスプレッドシート（model_info）と共有します。Prompt Reel の投稿は「Prompt Reel に投稿済み」の表示に使います。",
@@ -2168,10 +2164,10 @@ const USER_SETTINGS = {
   help: [
     { title: "最初に接続する", items: ["「設定」→「はじめに」の手順で、Forge Neo に web-app-cors を入れ、画像のフォルダをつなぎます。", "右上の「画像AI」が緑になればつながっています。あとから Forge Neo を起動したときは「更新」を押します。"] },
     { title: "モデルを選ぶだけで設定がそろう", items: ["左の「モデル」か、右の「モデル」のカードで Checkpoint を選ぶと、系統（Anima・MOSS・Illustrious など）の設定と、そのモデル用の設定を重ねて、Sampler・Steps・CFG・大きさ・Hires.fix を入れます。", "各欄の横の小さな札が、その値の出どころ（系統・モデル・プリセット・手動）です。", "手で直した値は「このモデルの設定として保存」で、次からそのモデルの設定になります。", "VAE・Text Encoder は系統に合わせて自動で選び、選んだファイル名を表示します。必要なファイルが Forge に無いときは、生成を始めずに、足りないファイルを知らせます。"] },
-    { title: "プロンプトを行ごとに書く", items: ["プロンプトは「品質・メタ・年代」から「カメラ・照明・構図」まで、ネガティブプロンプトは「品質」から「その他」までの行に分けて書きます。行ごとにスイッチで外せます。", "「画風」の行の「画風を追加」で、用意した画風を一覧から選んで2行目に入れられます。選び直すと入れ替わり、「画風なし」で外せます。", "送るときは、行ごとに改行して送ります。", "改行の入った文章を貼り付けると、1行ずつ下の行へ順に流し込みます（<lora:…> の入った行は LoRA の行へ入ります）。", "見出しの右の「設定を保存」で、スイッチがオンの行をいまのモデルの初期設定として保存します。次にそのモデルを選ぶと、保存したプロンプトが入ります。", "行の種類と順番は「設定」→「プロンプトの行」で変えられます。"] },
+    { title: "プロンプトを行ごとに書く", items: ["プロンプトは「品質・メタ・年代」から「カメラ・照明・構図」まで、ネガティブプロンプトは「品質」から「その他」までの行に分けて書きます。行ごとにスイッチで外せます。", "プロンプト欄の見出しの「画風を追加」で、用意した画風を一覧から選んで2行目に入れられます。選び直すと入れ替わり、「画風なし」で外せます。", "送るときは、行ごとに改行して送ります。", "改行の入った文章を貼り付けると、1行ずつ下の行へ順に流し込みます（<lora:…> の入った行は LoRA の行へ入ります）。", "見出しの右の「設定を保存」で、スイッチがオンの行をいまのモデルの初期設定として保存します。次にそのモデルを選ぶと、保存したプロンプトが入ります。", "行の種類と順番は「設定」→「プロンプトの行」で変えられます。"] },
     { title: "LoRA を探して使う", items: ["右の「LoRA」で、名前・メモ・トリガーで探し、「お気に入り」や分類で絞り込み、採用回数（Prompt Reel の投稿で使われた数。差分は1作品で1回）・名前順で並べ替えます。PC から消えた LoRA は「未インストールも表示」で出せます。", "カードを押すと、その LoRA を使った画像が下に並び、トリガーワード・カテゴリ・メモを直せます。", "「使う」を押すと、<lora:名前:重み> とトリガーワードを1組にして LoRA の行に入れます。", "トリガーワード・ベースモデルは、Prompt Reel と同じく CivitAI から取ります（画像の生成情報にハッシュがある LoRA だけ）。分からないものはファイルの情報から推定します（点線の札）。", "カードを押して開いた画面の、名前の右のごみ箱のアイコンで、LoRA・Checkpoint を情報ファイルとサムネイルごと、モデルのフォルダの中の _trash に移せます（★ を付けたものは移しません）。"] },
     { title: "画像を探す・整理する", items: ["真ん中には、つないだフォルダ（エクスプローラー）にある画像がそのまま並びます。エクスプローラーで画像を消したり移したりすると、このアプリに戻ったとき（または「更新」を押したとき）に一覧も同じになります。", "画像の詳細の「ごみ箱へ」で、画像をフォルダの中の _trash フォルダに移します（PC から消すのではありません）。_trash の中の画像は「ごみ箱」の表示にだけ並び、「元に戻す」で元の場所に戻せます。", "真ん中の上で「今回の生成」「フォルダ全体」「お気に入り」「Prompt Reel に投稿済み」「ごみ箱」とプロジェクトを切り替えます。", "プロンプトの文字・モデル・LoRA・日付（その日だけ／期間）で絞り込めます。", "画像を押すと右の「詳細」に出ます。星・評価・タグ・プロジェクトを付けられます。", "「この画像の設定で生成欄を復元」で、モデル・LoRA・seed まで生成欄に戻します。", "「ごみ箱へ」はファイルを消さず、フォルダの中の _trash に移します。"] },
-    { title: "日本語で書いて英語にする", items: ["プロンプト欄に日本語で書いた部分は、「日本語を英語に翻訳」で英語にできます。<lora:…> や (語:1.2) の重みはそのまま残し、日本語の部分だけを訳します。", "生成・微差分・ジョブ追加の直前にも、残っている日本語を自動で英語にします（「設定」→「翻訳と辞書」でオフにできます）。英語にできなかった言葉が残ったときは、生成せずに知らせます。", "訳には文章AI（LM Studio / Bionic など）を使います。訳した言葉は辞書に入り、次からは文章AIを使わずにすぐ置き換えます。辞書は「設定」→「翻訳と辞書」で直したり、自分で登録したりできます。"] },
+    { title: "日本語で書いて英語にする", items: ["プロンプト欄に日本語で書いた部分は、生成・微差分・ジョブ追加の直前に自動で英語にします。<lora:…> や (語:1.2) の重みはそのまま残し、日本語の部分だけを訳します。", "自動の翻訳は「設定」→「翻訳と辞書」でオフにできます。英語にできなかった言葉が残ったときは、生成せずに知らせます。", "訳には文章AI（LM Studio / Bionic など）を使います。訳した言葉は辞書に入り、次からは文章AIを使わずにすぐ置き換えます。辞書は「設定」→「翻訳と辞書」で直したり、自分で登録したりできます。"] },
     { title: "あと少しの画像を詰める（微差分）", items: ["左下の「微差分…」か、画像の詳細の「この画像を起点に微差分」を押すと、seed・CFG・Steps・LoRA の重み・Hires.fix の Denoise・プロンプトの行のオン・オフを少しずつ変えた画像をまとめて作れます。", "「1項目ずつ」はほかを起点のままにして1つずつ変え、「掛け合わせ」は全部の組み合わせを作ります。作る前に枚数を表示し、上限を超えると作れません。", "結果は真ん中の「微差分・ジョブの結果」に、何を変えたかの説明付きで並びます。この一覧はアプリを閉じると空になります（画像のファイルは残ります）。気に入った1枚から、さらに微差分を作れます。"] },
     { title: "離席中にまとめて作る（ジョブ）", items: ["左下の「ジョブに追加」か、右の「ジョブ」で、いまの設定を枚数・seed の決め方と一緒にジョブにします。モデルや LoRA を変えては追加して、比べたい設定を並べます。", "「すべて実行」で上から順に作ります。1つのジョブで失敗しても残りは続け、終わると成功・失敗をまとめて知らせます。", "1枚できるたびに進み具合を保存しているので、タブを開き直しても「続きから再開」で続けられます。離席中に回すときの注意は、ジョブの画面に書いてあります。"] },
     { title: "Prompt Reel に投稿する", items: ["画像の詳細の「Prompt Reel に投稿」、または「微差分・ジョブの結果」の組の「Prompt Reel に投稿」を押すと、Prompt Reel の投稿フォームが開き、画像と生成情報が入ります。", "タイトル・タグ・ジャンルを確かめて、Prompt Reel 側で「投稿する」を押すと投稿されます（Stillframe のタグが最初から付きます）。"] },
@@ -2232,7 +2228,6 @@ const USER_SETTINGS = {
     llmWakeFailed: "文章AIのモデルを読み込み直せませんでした。文章AIのアプリでモデルを読み込んでください。",
     translating: "日本語の部分を文章AIで英語にしています…",
     translatingDict: "日本語の部分を辞書で英語にしています…",
-    translateNothing: "翻訳する日本語はありません。",
     translated: "英語にしました（辞書 {dict} 語・文章AI {llm} 語）。",
     translatedLeft: "英語にしました（辞書 {dict} 語・文章AI {llm} 語）。英語にできなかった部分があります: {left}",
     translateBad: "文章AIの返事を翻訳として読めませんでした。",
@@ -6985,7 +6980,7 @@ class LeftPanel {
     const reset = (sec) => h("button", { class: "mini quiet", type: "button", text: L.sectionReset, title: L.sectionResetTitle[sec], "data-reset": sec, onclick: () => app.resetSection(sec) });
     this.root.replaceChildren(...[
       Form.section("model", L.secModel, this.modelBody(), [h("button", { class: "mini", type: "button", text: ModelPanel.T.reload, title: ModelPanel.T.reloadTitle, onclick: () => app.loadResources() }), reset("model")]),
-      Form.section("prompt", L.secPrompt, [...this.promptBody(), ...this.negativeBody(), this.previewBody()], [h("button", { class: "mini", type: "button", text: L.translate, title: L.translateTitle, "data-translate": "", onclick: () => app.translateClick() }), simpleBtn, reset("prompt")]),
+      Form.section("prompt", L.secPrompt, [...this.promptBody(), ...this.negativeBody(), this.previewBody()], [this.styleButton(), simpleBtn, reset("prompt")]),
       app.work.i2i?.id ? Form.section("i2i", L.i2i.title, I2iPanel.body(app), [reset("i2i")]) : null,
       Form.section("params", L.secParams, this.paramsBody(), [reset("params")]),
       Form.section("hires", L.secHires, this.hiresBody(), [reset("hires")]),
@@ -7107,8 +7102,7 @@ class LeftPanel {
       const row = rows[role.id] || (rows[role.id] = { text: "", on: true });
       const on = h("input", { type: "checkbox", checked: row.on !== false, "aria-label": role.label });
       const ta = h("textarea", { class: "grow", rows: 1, value: row.text, "data-role": role.id, "data-kind": kind, "aria-label": role.label });
-      const wrap = h("div", { class: `prow${row.on === false ? " off" : ""}` }, on, h("span", { class: "prow-label", text: role.label }), kind === "pos" && role.id === "style" ? this.styleButton() : null, ta);
-      if (kind === "pos" && role.id === "style") wrap.classList.add("prow-style");
+      const wrap = h("div", { class: `prow${row.on === false ? " off" : ""}` }, on, h("span", { class: "prow-label", text: role.label }), ta);
       on.addEventListener("change", () => { row.on = on.checked; wrap.classList.toggle("off", !on.checked); app.saveWork(); this.refresh(); });
       ta.addEventListener("input", () => { row.text = ta.value; app.saveWork(); this.refresh(); });
       ta.addEventListener("paste", (e) => {
@@ -7144,7 +7138,6 @@ class LeftPanel {
       app.right.renderCards();
     });
     if (w.simple?.on) return [
-      h("div", { class: "simple-style" }, this.styleButton()),
       this.simpleArea("pos"),
       h("div", { class: "psub simple-lora", "data-sec": "simple-lora" }, h("h3", { class: "psec-title psub-title" }, h("span", { class: "clip", text: L.loraRow })),
         h("div", { class: "psub-body" }, h("div", { class: "prows" }, h("div", { class: "prow prow-lora" }, loraTa)), h("div", { id: "lora-applied" }, this.appliedEditor()))),
@@ -10977,7 +10970,12 @@ class AppCards {
   applyStyle(style) {
     const w = this.work;
     if (w.simple?.on) w.simple.pos = StylePresets.swapInText(w.simple.pos, style);
-    else w.rows.style = { text: StylePresets.swap(w.rows.style?.text, style), on: true };
+    else {
+      w.rows.style = { text: StylePresets.swap(w.rows.style?.text, style), on: true };
+      // 設定で「画風」の行をオフにしていても、選んだら送れるように行を出す
+      const role = this.allRoles.pos.find((r) => r.id === "style");
+      if (style && role.enabled === false) { role.enabled = true; this.saveRoles(); }
+    }
     this.saveWork();
     this.left.render();
   }
@@ -11128,10 +11126,10 @@ class AppCards {
     return this.workTexts().some(([, , t]) => Translator.hasJa(t));
   }
 
-  async translateWork(auto = false) {
+  async translateWork() {
     const w = this.work;
     const fields = this.workTexts().filter(([, , t]) => Translator.hasJa(t));
-    if (!fields.length) { if (!auto) this.status(M.translateNothing, "ok"); return; }
+    if (!fields.length) return;
     const family = this.resolver.resolve().family;
     const needLlm = fields.some(([, , t]) => Translator.cores(t).some((ja) => !this.translator.dict.get(ja)?.en));
     this.phase("gen");
@@ -11157,7 +11155,7 @@ class AppCards {
       this.left.render();
       this.phase("done");
       this.status(fmt(out.left.length ? M.translatedLeft : M.translated, { dict: out.dict, llm: out.llm, left: out.left.join("、") }), out.left.length ? "warn" : "ok");
-      if (out.left.length && auto) throw new UserError(fmt(M.translateBlocked, { left: out.left.join("、") }));
+      if (out.left.length) throw new UserError(fmt(M.translateBlocked, { left: out.left.join("、") }));
     } catch (e) {
       this.phase("error");
       throw e;
@@ -11165,10 +11163,6 @@ class AppCards {
       LlmClient.onProgress = null;
       LlmClient.onStall = null;
     }
-  }
-
-  async translateClick() {
-    try { await this.translateWork(false); } catch (e) { this.status(e.message, "err"); }
   }
 
   // VARIANTS
@@ -11566,7 +11560,7 @@ class AppGeneration {
 
   async prepareWork() {
     if (!this.work.model) throw new UserError(M.needModel);
-    if (this.settings.translate.auto && this.workHasJa()) await this.translateWork(true);
+    if (this.settings.translate.auto && this.workHasJa()) await this.translateWork();
   }
 
   snapshot() {

@@ -1076,6 +1076,7 @@ dialog#pick-dlg { width: min(1800px, 97vw); }
 .pick-name { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
 .pick-name-row { display: flex; align-items: center; gap: 4px; }
 .pick-name-row .pick-name { min-width: 0; }
+.pick-trash { margin-left: auto; }
 .pick-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--thumb, 110px), 1fr)); gap: 6px; }
 #pick-foot { justify-content: space-between; align-items: center; gap: 12px; }
 .pick-chosen { font-size: 12px; color: var(--muted); min-width: 0; }
@@ -1466,6 +1467,7 @@ const USER_SETTINGS = {
   watch: { pollMs: 10000, debounceMs: 800 },
   overflowTitle: { depth: 4, slack: 1, gap: 12, inputTypes: ["text", "search", "url", "email"] },
   loraShortHash: 12,
+  modelSidecar: /^(\.[a-z0-9_-]+)?\.(json|info|jpe?g|png|webp|gif|mp4|webm|txt|ya?ml|html)$/i,
   modelFile: /\.(safetensors|ckpt|pt|pth|bin|gguf|sft)$/i,
   hashChars: 32,
   gallery: { pageSize: 240, cols: [1, 12, 5] },
@@ -1693,6 +1695,7 @@ const USER_SETTINGS = {
       browseTitle: { model: "Checkpoint", lora: "LoRA" },
       fav: "{name} をお気に入りにする／外す",
       kind: { model: "モデル", lora: "LoRA" },
+      trash: "この{kind}をごみ箱へ（本体・情報ファイル・サムネイルを、モデルのフォルダの _trash に移します）",
       search: "名前で探す",
       decide: "決定",
       chosenN: "{n} 件を選択中",
@@ -2095,7 +2098,7 @@ const USER_SETTINGS = {
       civitaiNote: "ハッシュが分かるモデル・LoRA を、少しずつ（1件ずつ間をあけて）CivitAI で調べます。調べた結果はこのブラウザにも保存し、同じハッシュは調べ直しません（見つからなかったものは {days} 日後にもう一度調べます）。",
       civitaiState: "調べ済み {done} 件・見つからなかった {miss} 件・待ち {queue} 件",
     },
-    folders: { hintTitle: "案内に出すフォルダの場所", hintLead: "説明の文に例として出すフォルダの場所です。自分の PC の場所に変えておくと、案内が読みやすくなります（フォルダのつなぎ方や保存先は変わりません）。空にすると初期値に戻ります。", hintImages: "画像の保存先", hintModels: "モデルの置き場所", lead: "生成した画像を読み込むフォルダです。主フォルダのほかに、フォルダを追加して一緒に表示できます。指定し直しても、星・タグ・プロジェクトは画像の中身で覚えているので、同じ画像が見つかれば引き継がれます。", primaryTitle: "① 主フォルダ", extraTitle: "② 追加のフォルダ", none: "まだ選んでいません。", hint: "{folder} を選んでください。", needGrant: "使用の許可が切れています", ok: "使用できます", count: "{n} 枚", modelTitle: "③ モデルのフォルダ", modelLead: "LoRA やモデルのファイルの更新日を読むフォルダです（画像AIからはファイルの日付が取れないため）。ファイルの中身は読まず、日付だけを見ます。", modelHint: "{folder} を選んでください。", modelNone: "まだ選んでいません（選ぶまでは、このアプリで初めて見つけた日を使います）。", modelCount: "{n} 個のファイル・{date} に読みました" },
+    folders: { hintTitle: "案内に出すフォルダの場所", hintLead: "説明の文に例として出すフォルダの場所です。自分の PC の場所に変えておくと、案内が読みやすくなります（フォルダのつなぎ方や保存先は変わりません）。空にすると初期値に戻ります。", hintImages: "画像の保存先", hintModels: "モデルの置き場所", lead: "生成した画像を読み込むフォルダです。主フォルダのほかに、フォルダを追加して一緒に表示できます。指定し直しても、星・タグ・プロジェクトは画像の中身で覚えているので、同じ画像が見つかれば引き継がれます。", primaryTitle: "① 主フォルダ", extraTitle: "② 追加のフォルダ", none: "まだ選んでいません。", hint: "{folder} を選んでください。", needGrant: "使用の許可が切れています", ok: "使用できます", count: "{n} 枚", modelTitle: "③ モデルのフォルダ", modelLead: "LoRA やモデルのファイルの更新日を読むフォルダです（画像AIからはファイルの日付が取れないため）。ファイルの中身は読まず、日付だけを見ます。LoRA・Checkpoint をごみ箱へ移すときも、このフォルダの中の _trash に移します。", modelHint: "{folder} を選んでください。", modelNone: "まだ選んでいません（選ぶまでは、このアプリで初めて見つけた日を使います）。", modelCount: "{n} 個のファイル・{date} に読みました" },
     families: {
       lead: "モデルを選ぶと、系統（Anima・MOSS・Illustrious など）の基本の設定に、そのモデル用の上書きを重ねて使います。系統はモデルのファイル名から決まります（上から順に、パターンに合った最初の系統。パターンは正規表現で、空の系統は「どれにも合わないとき」に使います）。VAE・Text Encoder のパターンが空なら指定しません（モデル内蔵のものを使います）。プロンプトの初期値は、モデルごとに「設定を保存」したものがあればそちらを使います。初期値は目安です。使いながら直してください。",
       pattern: "ファイル名のパターン",
@@ -2118,10 +2121,10 @@ const USER_SETTINGS = {
     { title: "最初に接続する", items: ["「設定」→「はじめに」の手順で、Forge Neo に web-app-cors を入れ、画像のフォルダをつなぎます。", "右上の「画像AI」が緑になればつながっています。あとから Forge Neo を起動したときは「更新」を押します。"] },
     { title: "モデルを選ぶだけで設定がそろう", items: ["左の「モデル」か、右の「モデル」のカードで Checkpoint を選ぶと、系統（Anima・MOSS・Illustrious など）の設定と、そのモデル用の設定を重ねて、Sampler・Steps・CFG・大きさ・Hires.fix を入れます。", "各欄の横の小さな札が、その値の出どころ（系統・モデル・プリセット・手動）です。", "手で直した値は「このモデルの設定として保存」で、次からそのモデルの設定になります。", "VAE・Text Encoder は系統に合わせて自動で選び、選んだファイル名を表示します。必要なファイルが Forge に無いときは、生成を始めずに、足りないファイルを知らせます。"] },
     { title: "プロンプトを行ごとに書く", items: ["プロンプトは「品質・メタ・年代」から「カメラ・照明・構図」まで、ネガティブプロンプトは「品質」から「その他」までの行に分けて書きます。行ごとにスイッチで外せます。", "送るときは、行ごとに改行して送ります。", "改行の入った文章を貼り付けると、1行ずつ下の行へ順に流し込みます（<lora:…> の入った行は LoRA の行へ入ります）。", "見出しの右の「設定を保存」で、スイッチがオンの行をいまのモデルの初期設定として保存します。次にそのモデルを選ぶと、保存したプロンプトが入ります。", "行の種類と順番は「設定」→「プロンプトの行」で変えられます。"] },
-    { title: "LoRA を探して使う", items: ["右の「LoRA」で、名前・メモ・トリガーで探し、「お気に入り」や分類で絞り込み、採用回数（Prompt Reel の投稿で使われた数。差分は1作品で1回）・名前順で並べ替えます。PC から消えた LoRA は「未インストールも表示」で出せます。", "カードを押すと、その LoRA を使った画像が下に並び、トリガーワード・カテゴリ・メモを直せます。", "「使う」を押すと、<lora:名前:重み> とトリガーワードを1組にして LoRA の行に入れます。", "トリガーワード・ベースモデルは、Prompt Reel と同じく CivitAI から取ります（画像の生成情報にハッシュがある LoRA だけ）。分からないものはファイルの情報から推定します（点線の札）。"] },
+    { title: "LoRA を探して使う", items: ["右の「LoRA」で、名前・メモ・トリガーで探し、「お気に入り」や分類で絞り込み、採用回数（Prompt Reel の投稿で使われた数。差分は1作品で1回）・名前順で並べ替えます。PC から消えた LoRA は「未インストールも表示」で出せます。", "カードを押すと、その LoRA を使った画像が下に並び、トリガーワード・カテゴリ・メモを直せます。", "「使う」を押すと、<lora:名前:重み> とトリガーワードを1組にして LoRA の行に入れます。", "トリガーワード・ベースモデルは、Prompt Reel と同じく CivitAI から取ります（画像の生成情報にハッシュがある LoRA だけ）。分からないものはファイルの情報から推定します（点線の札）。", "カードを押して開いた画面の、名前の右のごみ箱のアイコンで、LoRA・Checkpoint を情報ファイルとサムネイルごと、モデルのフォルダの中の _trash に移せます（★ を付けたものは移しません）。"] },
     { title: "画像を探す・整理する", items: ["真ん中には、つないだフォルダ（エクスプローラー）にある画像がそのまま並びます。エクスプローラーで画像を消したり移したりすると、このアプリに戻ったとき（または「更新」を押したとき）に一覧も同じになります。", "画像の詳細の「ごみ箱へ」で、画像をフォルダの中の _trash フォルダに移します（PC から消すのではありません）。_trash の中の画像は「ごみ箱」の表示にだけ並び、「元に戻す」で元の場所に戻せます。", "真ん中の上で「今回の生成」「フォルダ全体」「お気に入り」「Prompt Reel に投稿済み」「ごみ箱」とプロジェクトを切り替えます。", "プロンプトの文字・モデル・LoRA・日付（その日だけ／期間）で絞り込めます。", "画像を押すと右の「詳細」に出ます。星・評価・タグ・プロジェクトを付けられます。", "「この画像の設定で生成欄を復元」で、モデル・LoRA・seed まで生成欄に戻します。", "「ごみ箱へ」はファイルを消さず、フォルダの中の _trash に移します。"] },
     { title: "日本語で書いて英語にする", items: ["プロンプト欄に日本語で書いた部分は、「日本語を英語に翻訳」で英語にできます。<lora:…> や (語:1.2) の重みはそのまま残し、日本語の部分だけを訳します。", "生成・微差分・ジョブ追加の直前にも、残っている日本語を自動で英語にします（「設定」→「翻訳と辞書」でオフにできます）。英語にできなかった言葉が残ったときは、生成せずに知らせます。", "訳には文章AI（LM Studio / Bionic など）を使います。訳した言葉は辞書に入り、次からは文章AIを使わずにすぐ置き換えます。辞書は「設定」→「翻訳と辞書」で直したり、自分で登録したりできます。"] },
-    { title: "あと少しの画像を詰める（微差分）", items: ["左下の「微差分…」か、画像の詳細の「この画像を起点に微差分」を押すと、seed・CFG・Steps・LoRA の重み・Hires.fix の Denoise・プロンプトの行のオン・オフを少しずつ変えた画像をまとめて作れます。", "「1項目ずつ」はほかを起点のままにして1つずつ変え、「掛け合わせ」は全部の組み合わせを作ります。作る前に枚数を表示し、上限を超えると作れません。", "結果は真ん中の「微差分・ジョブの結果」に、何を変えたかの説明付きで並びます。気に入った1枚から、さらに微差分を作れます。"] },
+    { title: "あと少しの画像を詰める（微差分）", items: ["左下の「微差分…」か、画像の詳細の「この画像を起点に微差分」を押すと、seed・CFG・Steps・LoRA の重み・Hires.fix の Denoise・プロンプトの行のオン・オフを少しずつ変えた画像をまとめて作れます。", "「1項目ずつ」はほかを起点のままにして1つずつ変え、「掛け合わせ」は全部の組み合わせを作ります。作る前に枚数を表示し、上限を超えると作れません。", "結果は真ん中の「微差分・ジョブの結果」に、何を変えたかの説明付きで並びます。この一覧はアプリを閉じると空になります（画像のファイルは残ります）。気に入った1枚から、さらに微差分を作れます。"] },
     { title: "離席中にまとめて作る（ジョブ）", items: ["左下の「ジョブに追加」か、右の「ジョブ」で、いまの設定を枚数・seed の決め方と一緒にジョブにします。モデルや LoRA を変えては追加して、比べたい設定を並べます。", "「すべて実行」で上から順に作ります。1つのジョブで失敗しても残りは続け、終わると成功・失敗をまとめて知らせます。", "1枚できるたびに進み具合を保存しているので、タブを開き直しても「続きから再開」で続けられます。離席中に回すときの注意は、ジョブの画面に書いてあります。"] },
     { title: "Prompt Reel に投稿する", items: ["画像の詳細の「Prompt Reel に投稿」、または「微差分・ジョブの結果」の組の「Prompt Reel に投稿」を押すと、Prompt Reel の投稿フォームが開き、画像と生成情報が入ります。", "タイトル・タグ・ジャンルを確かめて、Prompt Reel 側で「投稿する」を押すと投稿されます（Stillframe のタグが最初から付きます）。"] },
     { title: "画面を使いやすくする", items: ["上の「説明」をオフにすると、画面の説明文を隠します。", "左右のパネルの上の « » でパネルを畳み、画像を広く表示できます。畳んだ細い帯の矢印で開きます。", "「別ウィンドウ」で、そのパネルだけを別のウィンドウに出せます（2画面で使うときなど）。", "パネルの境目をドラッグすると幅を変えられます（ダブルクリックで元の幅）。"] },
@@ -2241,6 +2244,21 @@ const USER_SETTINGS = {
     scanProgress: "{folder}: {k}/{n} 枚目を調べています…",
     scanFailed: "フォルダを読み込めませんでした: {err}",
     refreshedAll: "画像AIの一覧・画像のフォルダ・モデルのフォルダを読み直しました。",
+    modelTrashTitle: "「{name}」をごみ箱へ移しますか？",
+    modelTrashConfirm: "{where} の次のファイルを移します。\n{list}\n\n移す先: {folder}\n（PC から消すのではありません。戻すときは、エクスプローラーで元のフォルダに戻してください）",
+    modelTrashNoFolder: "モデルのフォルダがつながっていません。モデル全体のフォルダ（例: {folder}）を選ぶと、ごみ箱へ移せるようになります。",
+    modelTrashNeedGrant: "モデルのフォルダのファイルを移す許可がないため、移せませんでした。",
+    modelTrashNotFound: "つないだモデルのフォルダの中に、このファイルが見つかりません。「設定」→「フォルダ」で、このファイルが入っているモデルのフォルダを選び直してください。",
+    modelTrashAmbiguous: "同じ名前のファイルが複数あり、どれか決められないため移しませんでした。\n{list}",
+    modelTrashStar: "お気に入り（★）のモデル・LoRA はごみ箱に移せません。移すときは先に ★ を外してください。",
+    modelTrashBusy: "生成中・順番待ちの間は移せません。終わってからもう一度押してください。",
+    modelTrashMoving: "「{name}」をごみ箱に移しています…",
+    modelTrashed: "「{name}」と付属ファイル（合わせて {n} 個）をごみ箱（{folder}）に移しました。",
+    modelTrashSwitched: "左パネルの Checkpoint は「{model}」に変えました。",
+    modelTrashLoraRemoved: "左パネルからも外しました。",
+    modelTrashLeft: "本体は移しましたが、次の付属ファイルは移せず、{where} に残っています。\n{list}",
+    modelTrashFailed: "「{name}」をごみ箱に移せませんでした。",
+    modelTrashError: "ファイルを移せませんでした。画像AIがこのファイルを使っているときは、別のモデルに切り替えるか画像AIを終了してから、もう一度押してください。\n（{err}）",
     modelFolderScanned: "モデルのフォルダから {n} 個のファイルの更新日を読みました。",
     restored: "生成欄を「{name}」の設定にしました。",
     restoredMeta: "生成欄を「{name}」の設定にしました（PNG の生成情報から。プロンプトは改行ごとに上の行から入れました）。",
@@ -5177,6 +5195,24 @@ class Indexer {
     return true;
   }
 
+  static async moveFile(srcDir, name, destDir, destName) {
+    const fileHandle = await srcDir.getFileHandle(name);
+    if (typeof fileHandle.move === "function") {
+      try { await fileHandle.move(destDir, destName); return; } catch (e) { console.debug('[Stillframe] Indexer.js: 無視したエラー', e); }
+    }
+    const file = await fileHandle.getFile();
+    const out = await destDir.getFileHandle(destName, { create: true });
+    try {
+      const w = await out.createWritable();
+      await w.write(file);
+      await w.close();
+      await srcDir.removeEntry(name);
+    } catch (e) {
+      await destDir.removeEntry(destName).catch((err) => console.debug('[Stillframe] Indexer.js: 無視したエラー', err));
+      throw e;
+    }
+  }
+
   async move(rec, toTrash) {
     const app = this.app;
     const folder = app.folders.get(rec.folderId);
@@ -5189,19 +5225,7 @@ class Indexer {
     const targetParts = toTrash ? [S.trashFolder] : back.slice(0, -1);
     const destDir = await Indexer.dirOf(folder.handle, targetParts, true);
     const destName = await Indexer.freeName(destDir, toTrash ? name : back[back.length - 1]);
-    const fileHandle = await srcDir.getFileHandle(name);
-    let moved = false;
-    if (typeof fileHandle.move === "function") {
-      try { await fileHandle.move(destDir, destName); moved = true; } catch (e) { console.debug('[Stillframe] Indexer.js: 無視したエラー', e); }
-    }
-    if (!moved) {
-      const file = await fileHandle.getFile();
-      const out = await destDir.getFileHandle(destName, { create: true });
-      const w = await out.createWritable();
-      await w.write(file);
-      await w.close();
-      await srcDir.removeEntry(name);
-    }
+    await Indexer.moveFile(srcDir, name, destDir, destName);
     const oldKey = `${folder.id}|${rec.path}`;
     const newPath = [...targetParts, destName].join("/");
     rec.origPath = toTrash ? rec.path : "";
@@ -5526,8 +5550,8 @@ class ModelFiles {
     this.count = items.length;
   }
 
-  static async permission(handle, request) {
-    const opts = { mode: "read" };
+  static async permission(handle, request, mode = "read") {
+    const opts = { mode };
     if ((await handle.queryPermission(opts)) === "granted") return true;
     if (!request) return false;
     return (await handle.requestPermission(opts)) === "granted";
@@ -5535,8 +5559,8 @@ class ModelFiles {
 
   static async walk(dir, prefix, out) {
     for await (const [name, handle] of dir.entries()) {
-      if (handle.kind === "directory") await this.walk(handle, `${prefix}${name}/`, out);
-      else if (S.modelFile.test(name)) out.push([`${prefix}${name}`.toLowerCase(), handle]);
+      if (handle.kind === "directory") { if (name !== S.trashFolder) await this.walk(handle, `${prefix}${name}/`, out); }
+      else if (S.modelFile.test(name)) out.push([`${prefix}${name}`.toLowerCase(), handle, dir, `${prefix}${name}`]);
     }
     return out;
   }
@@ -5581,6 +5605,58 @@ class ModelFiles {
     } finally {
       this.scanning = false;
     }
+  }
+
+  // MOVE TO TRASH
+  static stem(name) {
+    return String(name).replace(S.modelFile, "").toLowerCase();
+  }
+
+  static async sidecars(dir, name) {
+    const stem = this.stem(name);
+    const names = [];
+    for await (const [n, handle] of dir.entries()) if (handle.kind === "file") names.push(n);
+    const others = names.filter((n) => n !== name && S.modelFile.test(n)).map((n) => this.stem(n));
+    return names.filter((n) => {
+      const low = n.toLowerCase();
+      if (S.modelFile.test(n) || !low.startsWith(`${stem}.`) || !S.modelSidecar.test(low.slice(stem.length))) return false;
+      return !others.some((o) => o.length >= stem.length && low.startsWith(`${o}.`));
+    });
+  }
+
+  async locate(path) {
+    const want = String(path || "").replace(/\\/g, "/").toLowerCase().split("/").filter(Boolean).reverse();
+    const overlap = (rel) => {
+      const parts = rel.split("/").reverse();
+      let n = 0;
+      while (n < parts.length && n < want.length && parts[n] === want[n]) n++;
+      return n;
+    };
+    const hits = (await ModelFiles.walk(this.folder.handle, "", [])).map(([rel, , dir, full]) => ({ dir, full, n: overlap(rel) })).filter((x) => x.n > 0);
+    const best = Math.max(0, ...hits.map((x) => x.n));
+    const top = hits.filter((x) => x.n === best);
+    if (!top.length) throw new UserError(M.modelTrashNotFound);
+    if (top.length > 1) throw new UserError(fmt(M.modelTrashAmbiguous, { list: top.map((x) => x.full).join("\n") }));
+    const parts = top[0].full.split("/");
+    const name = parts.pop();
+    return { dir: top[0].dir, parts, name, extras: await ModelFiles.sidecars(top[0].dir, name) };
+  }
+
+  async moveToTrash({ dir, parts, name, extras }) {
+    if (!(await ModelFiles.permission(this.folder.handle, true, "readwrite"))) throw new UserError(M.modelTrashNeedGrant);
+    const dest = await Indexer.dirOf(this.folder.handle, [S.trashFolder, ...parts], true);
+    const used = new Set();
+    for await (const n of dest.keys()) used.add(n.toLowerCase());
+    const cut = ModelFiles.stem(name).length;
+    const rename = (n, i) => (i ? `${n.slice(0, cut)} (${i})${n.slice(cut)}` : n);
+    let i = 0;
+    while ([name, ...extras].some((n) => used.has(rename(n, i).toLowerCase()))) i++;
+    await Indexer.moveFile(dir, name, dest, rename(name, i));
+    const left = [];
+    for (const n of extras) {
+      try { await Indexer.moveFile(dir, n, dest, rename(n, i)); } catch (e) { console.debug('[Stillframe] ModelFiles.js: 移せなかった付属ファイル', e); left.push(n); }
+    }
+    return left;
   }
 
   dateOf(path, name) {
@@ -5859,8 +5935,9 @@ class Groups {
     this.map = new Map();
   }
 
-  async load() {
-    for (const g of await this.app.db.all("groups")) this.map.set(g.id, g);
+  async reset() {
+    this.map.clear();
+    await this.app.db.clear("groups");
   }
 
   list() {
@@ -9198,6 +9275,27 @@ class PickDialog {
     });
   }
 
+  trashButton(v) {
+    const listed = this.list().includes(v);
+    if (this.spec.multi || !listed || this.missing?.has(v)) return null;
+    const label = fmt(L.pick.trash, { kind: L.pick.kind[this.spec.kind] });
+    return h("button", { class: "icon-btn trash-btn pick-trash", type: "button", title: label, "aria-label": label, "data-pick-trash": "", onclick: (e) => this.trash(v, e.currentTarget) },
+      h("span", { class: "i-trash", "aria-hidden": "true" }));
+  }
+
+  async trash(v, btn) {
+    btn.disabled = true;
+    const before = this.sorted().map((it) => it.id);
+    const done = await this.app.trashModelFile(this.spec.kind, v);
+    btn.disabled = false;
+    if (!done || !this.dlg.open) return;
+    const after = this.sorted().map((it) => it.id).filter((id) => !this.missing.has(id));
+    const at = before.indexOf(v);
+    this.cur = [...before.slice(at + 1), ...before.slice(0, Math.max(at, 0)).reverse()].find((id) => after.includes(id)) || after[0] || "";
+    this.render();
+    this.body.querySelector(".pick-item.sel")?.scrollIntoView({ block: "nearest" });
+  }
+
   async toggleFav(v) {
     const on = !this.favOf(v);
     for (const b of this.body.querySelectorAll("[data-fav]")) if (b.dataset.fav === v) Cards.paintStar(b, on);
@@ -9332,7 +9430,7 @@ class PickDialog {
     if (this.spec.browse) {
       const more = this.spec.kind === "model" ? app.right.modelDetail(v) : app.right.loraDetail(v);
       this.detailBox.replaceChildren(
-        h("div", { class: "pick-head-text" }, h("div", { class: "pick-name-row" }, h("h3", { class: "pick-name", text: this.label(v) }), this.starButton(v, "pick-name-star")), Detail.kv(this.info(v).rows.filter(([k]) => k === L.pick.used || k === L.pick.family))),
+        h("div", { class: "pick-head-text" }, h("div", { class: "pick-name-row" }, h("h3", { class: "pick-name", text: this.label(v) }), this.starButton(v, "pick-name-star"), this.trashButton(v)), Detail.kv(this.info(v).rows.filter(([k]) => k === L.pick.used || k === L.pick.family))),
         ...more.flat().filter(Boolean));
       return;
     }
@@ -9346,7 +9444,7 @@ class PickDialog {
       return h("button", { class: "card-image", type: "button", title: app.gallery.dataOf(it).prompt?.slice(0, 160) || "", onclick: () => app.viewer.openItem(it, list) }, img);
     })) : h("p", { class: "note keep", text: fmt(P.imagesNone, { kind }) });
     this.detailBox.replaceChildren(
-      h("div", { class: "pick-head-text" }, h("div", { class: "pick-name-row" }, h("h3", { class: "pick-name", text: this.label(v) }), this.starButton(v, "pick-name-star")), Detail.kv(info.rows)),
+      h("div", { class: "pick-head-text" }, h("div", { class: "pick-name-row" }, h("h3", { class: "pick-name", text: this.label(v) }), this.starButton(v, "pick-name-star"), this.trashButton(v)), Detail.kv(info.rows)),
       Cards.civitai(app, info.hashes, this.label(v)),
       h("div", { class: "card-images-head" }, h("span", { text: fmt(P.images, { kind, n: list.length }) }), list.length ? Cards.sizeSlider(app, grid) : null),
       grid);
@@ -9851,7 +9949,7 @@ class App {
     this.translator = new Translator(this);
     await this.translator.load();
     this.groups = new Groups(this);
-    await this.groups.load();
+    await this.groups.reset();
     this.jobRunner = new JobRunner(this);
     await this.jobRunner.load({ fresh: true });
     this.queue = new Queue(this);
@@ -10224,6 +10322,9 @@ class AppModels {
     if (msgEl) setMsg(msgEl, M.probing);
     try {
       const res = await this.client.resources();
+      const inTrash = (path) => Indexer.inTrash(String(path || "").replace(/\\/g, "/"));
+      res.models = res.models.filter((m) => !inTrash(res.modelPaths?.[m] || m));
+      res.loras = res.loras.filter((l) => !inTrash(l.path));
       this.res = {
         models: res.models, modelPaths: res.modelPaths || {}, samplers: res.samplers, schedulers: res.schedulers, upscalers: res.upscalers, forge: res.forge,
         loras: res.loras.map((l) => l.name),
@@ -10777,6 +10878,70 @@ class AppCards {
     this.left.paintApplied();
     this.left.paintLoraLine();
     this.refreshCards();
+  }
+
+  // MOVE A CHECKPOINT / LORA TO TRASH
+  async trashModelFile(kind, id) {
+    const isModel = kind === "model";
+    const name = Infotext.displayName(id);
+    const rec = isModel ? this.modelSettings.get(id) : this.loras.get(id);
+    const busy = () => this.queue.running || this.queue.items.length || this.jobRunner.running;
+    if (rec?.favorite) { await AppDialog.alert(M.modelTrashStar); return false; }
+    if (busy()) { await AppDialog.alert(M.modelTrashBusy); return false; }
+    const mf = this.modelFiles;
+    try {
+      if (!mf.folder) {
+        if (!(await AppDialog.confirm(fmt(M.modelTrashNoFolder, { folder: this.modelFolderHint() }), { okText: L.modelFolderPick }))) return false;
+        await this.pickModelFolder();
+        if (!mf.folder) return false;
+      } else if (!mf.granted) {
+        await this.grantModelFolder();
+        if (!mf.granted) throw new UserError(M.modelTrashNeedGrant);
+      }
+      const target = await mf.locate((isModel ? this.res.modelPaths?.[id] : rec?.path) || id);
+      const where = [mf.folder.name, ...target.parts].join("/");
+      const list = [target.name, ...target.extras].map((n) => `・${n}`).join("\n");
+      if (!(await AppDialog.confirm(fmt(M.modelTrashConfirm, { where, list, folder: [mf.folder.name, S.trashFolder, ...target.parts].join("/") }), { title: fmt(M.modelTrashTitle, { name }), okText: L.trash, danger: true }))) return false;
+      if (busy()) throw new UserError(M.modelTrashBusy);
+      this.status(fmt(M.modelTrashMoving, { name }));
+      const left = await mf.moveToTrash(target);
+      const note = isModel ? this.dropModel(id) : this.dropLora(id);
+      this.status(fmt(M.modelTrashed, { name, n: 1 + target.extras.length - left.length, folder: `${mf.folder.name}/${S.trashFolder}` }) + note, left.length ? "warn" : "ok");
+      if (left.length) await AppDialog.alert(fmt(M.modelTrashLeft, { where, list: left.map((n) => `・${n}`).join("\n") }));
+      mf.scan().then(() => this.refreshCards()).catch((e) => console.debug('[Stillframe] AppCards.js: 無視したエラー', e));
+      return true;
+    } catch (e) {
+      this.status(fmt(M.modelTrashFailed, { name }), "err");
+      await AppDialog.alert(e instanceof UserError ? e.message : fmt(M.modelTrashError, { err: e.message }));
+      return false;
+    }
+  }
+
+  dropModel(id) {
+    this.res.models = this.res.models.filter((m) => m !== id);
+    const f = this.settings.tplForm;
+    f.models = f.models.filter((m) => m !== id);
+    this.saveSettings();
+    let note = "";
+    if (this.work.model === id) {
+      const next = this.res.models[0] || "";
+      if (next) this.switchModelOnly(next); else this.work.model = "";
+      this.saveWork();
+      note = next ? fmt(M.modelTrashSwitched, { model: Infotext.displayName(next) }) : "";
+    }
+    this.left.render();
+    this.refreshCards();
+    return note;
+  }
+
+  dropLora(name) {
+    this.res.loras = this.res.loras.filter((n) => n !== name);
+    const f = this.settings.tplForm;
+    f.loras = f.loras.filter((n) => n !== name);
+    this.saveSettings();
+    const used = this.work.loras.some((l) => LoraTags.base(l.name) === LoraTags.base(name));
+    this.removeLora(name);
+    return used ? M.modelTrashLoraRemoved : "";
   }
 
   async markLoraUsed(loras) {

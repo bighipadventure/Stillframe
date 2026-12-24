@@ -22,8 +22,8 @@
 --accent: #1b1b1b;
 --accent-hover: #3a3a3a;
 --on-accent: #ffffff;
---primary: #0096fa;
---primary-hover: #0a84d6;
+--primary: #0077cc;
+--primary-hover: #0065ad;
 --on-primary: #ffffff;
 --accent-text: #1b1b1b;
 --accent-soft: #e2e2e2;
@@ -78,8 +78,8 @@ box-sizing: border-box;
 --control-hover: rgba(255, 255, 255, .16);
 --accent: #f1f1f1;
 --accent-hover: #ffffff;
---primary: #0096fa;
---primary-hover: #33aaff;
+--primary: #0077cc;
+--primary-hover: #0065ad;
 --on-primary: #ffffff;
 --on-accent: #111111;
 --accent-text: #f1f1f1;
@@ -1129,7 +1129,7 @@ font: inherit; font-size: 13px; cursor: pointer;
       <div class="run-row">
         <label class="run-count" id="run-count"></label>
         <button class="run big" id="btn-run">▶ 生成</button>
-        <button id="btn-interrupt" disabled>中断</button>
+        <button id="btn-interrupt" disabled>中止</button>
       </div>
       <div class="run-row sub">
         <button id="btn-variants" title="いまの設定を起点に、seed や CFG などを少しずつ変えた画像をまとめて作ります">微差分…</button>
@@ -1332,11 +1332,459 @@ intervalMs: 1200,
 retryDays: 30,
 },
 defaultUrl: "http://127.0.0.1:7860",
-defaultFolderHint: "D:\\StabilityMatrix-win-x64\\Data\\Images",
-defaultModelFolderHint: "D:\\StabilityMatrix-win-x64\\Data\\Models",
+defaultFolderHint: "StabilityMatrix\\Data\\Images や、Forge の outputs",
+defaultModelFolderHint: "StabilityMatrix\\Data\\Models や、Forge の models",
 pagesOrigin: "https://bighipadventure.github.io",
-corsZipFolder: "生成AI補助アプリ\\web-app-cors\\web-app-cors_WebUI.zip",
+corsExtensions: {
+a1111: {
+folder: "web-app-cors",
+file: "scripts/web_app_cors.py",
+zipName: "web-app-cors_WebUI.zip",
+defaultOrigins: ["https://bighipadventure.github.io"],
+pingPath: "/web-app-cors/ping",
+readme: `web-app-cors（Stable Diffusion WebUI 用の接続許可拡張機能）
+
+A1111 / Forge / Forge Neo に、次のWebアプリ（__ORIGINS_TEXT__）からの接続を許可します。
+ほかのサイトからの接続は許可しません。
+許可したサイトから使えるのは、画像生成・モデル一覧など Stillmange / Stillmotion / Stillsheet が使う窓口だけです
+（設定画面・拡張機能の管理などの窓口は断ります）。
+起動オプションに --api を書かなくても、画像生成用のAPIを有効にします。
+
+入れ方
+1. このフォルダ（web-app-cors）を WebUI の extensions フォルダに置きます。
+   extensions\\web-app-cors\\scripts\\web_app_cors.py となれば正しい場所です。
+   （Stability Matrix の場合: Data\\Packages\\（パッケージ名。例: forge-neo）\\extensions）
+2. 前の版の stillmange-cors を入れていた場合は、extensions\\stillmange-cors フォルダを削除します。
+3. 起動オプションには、何も書く必要はありません。
+4. WebUI を停止して、起動し直します。
+5. ログに「[web-app-cors] v4 allowed origins: ...」と出れば読み込まれています（v1〜v3 と出るときは古い版です。入れ替えてください）。
+6. ブラウザで http://127.0.0.1:7860/web-app-cors/ping を開き、{"ok": true, ..., "api": true} と出れば準備完了です。
+
+ログに「could not enable API」と出た場合は、起動オプションに --api を足してください。
+ログに「Exception in thread ... (webui_worker)」が出ている場合は、起動の途中で止まっています。
+エラーに名前が出ている拡張機能を外してから、起動し直してください。
+
+自分のPCで動かしているページ（http://localhost など）から使いたいとき:
+  web_app_cors.py の ALLOW_LOCALHOST を True にして、起動し直します。
+
+外し方: extensions\\web-app-cors フォルダを削除して、起動し直します。
+`,
+source: `from modules import script_callbacks, shared
+import re
+
+# ===== 許可するアクセス元 =====
+# 下に書いたサイトからの接続だけを許可します。
+# サイトを増やすときは ALLOWED_ORIGINS に "https://〇〇" の形で1行ずつ足してください。
+# 起動オプションの --api と --cors-allow-origins は不要です（入っていても動きます）。
+ALLOWED_ORIGINS = {
+__ORIGINS__
+}
+# True にすると、このPCで動かすアプリ（http://localhost / http://127.0.0.1 の全ポート）からの接続も許可します。
+# PCの中で動いているほかのアプリやWebページからも操作できるようになるので、ふだんは False のまま
+ALLOW_LOCALHOST = False
+LOCALHOST_PATTERN = r"^https?://(localhost|127\\.0\\.0\\.1|\\[::1\\])(:\\d+)?$"
+# True にすると、どのサイトからでも接続できます（開いたWebページから勝手に画像生成される危険があるため、ふだんは False のまま）
+ALLOW_ALL = False
+# True にすると、起動オプションに --api を書かなくても画像生成用のAPI（/sdapi/v1/...）を有効にします
+# （許可したサイトから使えるのは、下の ALLOWED_PATHS に書いた窓口だけです）
+ENABLE_API = True
+
+# ===== 許可したサイトから使える窓口 =====
+# Stillmange / Stillmotion / Stillsheet が使うものだけを並べています。ここに無い窓口（設定画面・拡張機能の管理など）は、
+# 許可したサイトからでも 403 で断ります。WebUI 自身の画面（同じアドレスから開いたページ）には影響しません。
+ALLOWED_PATHS = {
+    "/web-app-cors/ping",
+    "/web-app-cors/loras",
+    "/sdapi/v1/txt2img",
+    "/sdapi/v1/img2img",
+    "/sdapi/v1/progress",
+    "/sdapi/v1/interrupt",
+    "/sdapi/v1/options",
+    "/sdapi/v1/sd-models",
+    "/sdapi/v1/sd-vae",
+    "/sdapi/v1/sd-modules",
+    "/sdapi/v1/samplers",
+    "/sdapi/v1/schedulers",
+    "/sdapi/v1/upscalers",
+    "/sdapi/v1/latent-upscale-modes",
+    "/sdapi/v1/loras",
+    "/sdapi/v1/refresh-loras",
+    "/sdapi/v1/refresh-vae",
+    "/sdapi/v1/refresh-checkpoints",
+    "/sdapi/v1/unload-checkpoint",
+    "/sdapi/v1/reload-checkpoint",
+}
+
+NAME = "web-app-cors"
+VERSION = "4"
+PING_PATH = f"/{NAME}/ping"
+API_CHECK_PATH = "/sdapi/v1/txt2img"
+LORA_PATH = "/sdapi/v1/loras"
+LORA_LIST_PATH = f"/{NAME}/loras"
+ALLOWED_METHODS = b"GET, POST, OPTIONS"
+PREFLIGHT_MAX_AGE = b"600"
+LOCALHOST_RE = re.compile(LOCALHOST_PATTERN, re.IGNORECASE)
+
+
+def is_allowed(origin):
+    if not origin:
+        return False
+    if ALLOW_ALL or origin in ALLOWED_ORIGINS:
+        return True
+    return ALLOW_LOCALHOST and bool(LOCALHOST_RE.match(origin))
+
+
+def path_allowed(path):
+    return ALLOW_ALL or path.rstrip("/") in ALLOWED_PATHS
+
+
+def is_same_origin(origin, host):
+    # WebUI 自身の画面からの通信（Origin のホストが接続先と同じ）は、何もせずそのまま通す
+    if not origin or not host:
+        return False
+    return origin.split("://", 1)[-1].lower() == host.lower()
+
+
+def classify(origin, host, path):
+    """通信をどう扱うかを返す: "pass"=何もしない / "deny"=403 / "cors"=許可ヘッダを付ける"""
+    if is_same_origin(origin, host) or not is_allowed(origin):
+        return "pass"
+    if not path_allowed(path):
+        return "deny"
+    return "cors"
+
+
+def cors_headers(origin):
+    return [
+        (b"access-control-allow-origin", origin.encode("latin-1")),
+        (b"access-control-allow-private-network", b"true"),
+        (b"vary", b"Origin"),
+    ]
+
+
+class WebAppCORS:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+        origin = headers.get("origin")
+        action = classify(origin, headers.get("host", ""), scope.get("path", ""))
+        if action == "pass":
+            await self.app(scope, receive, send)
+            return
+        cors = cors_headers(origin)
+        if action == "deny":
+            body = b'{"error": "web-app-cors: this endpoint is not allowed from other sites"}'
+            await send({
+                "type": "http.response.start",
+                "status": 403,
+                "headers": cors + [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())],
+            })
+            await send({"type": "http.response.body", "body": body})
+            return
+        if scope["method"] == "OPTIONS" and "access-control-request-method" in headers:
+            requested = headers.get("access-control-request-headers", "content-type").encode("latin-1")
+            await send({
+                "type": "http.response.start",
+                "status": 200,
+                "headers": cors + [
+                    (b"access-control-allow-methods", ALLOWED_METHODS),
+                    (b"access-control-allow-headers", requested),
+                    (b"access-control-max-age", PREFLIGHT_MAX_AGE),
+                    (b"content-length", b"0"),
+                ],
+            })
+            await send({"type": "http.response.body", "body": b""})
+            return
+        names = {name for name, _ in cors} | {b"access-control-allow-credentials"}
+
+        async def send_with_cors(message):
+            if message["type"] == "http.response.start":
+                kept = [h for h in message.get("headers", []) if h[0].lower() not in names]
+                message["headers"] = kept + cors
+            await send(message)
+
+        await self.app(scope, receive, send_with_cors)
+
+
+def api_registered(app):
+    return any(getattr(route, "path", "") == API_CHECK_PATH for route in app.routes)
+
+
+def enable_api(app):
+    if not ENABLE_API or api_registered(app):
+        return
+    from modules.api.api import Api
+    from modules.call_queue import queue_lock
+    Api(app, queue_lock)
+    print(f"[{NAME}] API enabled without --api")
+
+
+def lora_module():
+    import sys
+    mod = sys.modules.get("networks")
+    if mod is None or not hasattr(mod, "available_networks"):
+        import networks as mod
+    return mod
+
+
+def lora_names():
+    nets = lora_module()
+    return [{"name": n.name, "alias": getattr(n, "alias", n.name), "path": getattr(n, "filename", "")} for n in nets.available_networks.values()]
+
+
+def lora_refresh():
+    lora_module().list_available_networks()
+    return {"ok": True}
+
+
+def has_route(app, path):
+    return any(getattr(route, "path", "") == path for route in app.routes)
+
+
+def enable_lora_api(app):
+    app.add_api_route(LORA_LIST_PATH, lora_names, methods=["GET"])
+    if not has_route(app, LORA_PATH):
+        app.add_api_route(LORA_PATH, lora_names, methods=["GET"])
+        app.add_api_route("/sdapi/v1/refresh-loras", lora_refresh, methods=["POST"])
+        print(f"[{NAME}] LoRA list API enabled without --api")
+
+
+def ping_for(app):
+    def ping():
+        return {
+            "ok": True, "extension": NAME, "server": "webui", "version": VERSION,
+            "allowed_origins": sorted(ALLOWED_ORIGINS), "allow_localhost": ALLOW_LOCALHOST, "allow_all": ALLOW_ALL,
+            "api": api_registered(app), "loras": has_route(app, LORA_LIST_PATH),
+        }
+    return ping
+
+
+def describe_allowed():
+    if ALLOW_ALL:
+        return "ALL"
+    return ", ".join(sorted(ALLOWED_ORIGINS) + (["localhost"] if ALLOW_LOCALHOST else []))
+
+
+def on_app_started(demo, app):
+    if getattr(app, "_web_app_cors", False):
+        return
+    app._web_app_cors = True
+    app.add_api_route(PING_PATH, ping_for(app), methods=["GET"])
+    try:
+        enable_api(app)
+    except Exception as exc:
+        print(f"[{NAME}] could not enable API: {exc}  (起動オプションに --api を付けてください)")
+    try:
+        enable_lora_api(app)
+    except Exception as exc:
+        print(f"[{NAME}] could not enable LoRA list: {exc}")
+    build = app.build_middleware_stack
+    app.build_middleware_stack = lambda: WebAppCORS(build())
+    app.middleware_stack = None
+    print(f"[{NAME}] v{VERSION} allowed origins: {describe_allowed()}  check: {PING_PATH}")
+
+
+script_callbacks.on_app_started(on_app_started)
+`,
+},
+comfy: {
+folder: "web-app-cors",
+file: "__init__.py",
+zipName: "web-app-cors_ComfyUI.zip",
+defaultOrigins: ["https://bighipadventure.github.io"],
+pingPath: "/web-app-cors/ping",
+readme: `web-app-cors（ComfyUI 用の接続許可カスタムノード）
+
+ComfyUI に、次のWebアプリ（__ORIGINS_TEXT__）からの接続を許可します。
+ほかのサイトからの接続は許可しません。
+許可したサイトから使えるのは、ワークフローの実行・画像の受け渡し・モデル一覧など Stillmange / Stillmotion / Stillsheet が使う窓口だけです
+（ComfyUI Manager によるカスタムノードの追加や、設定の書き換えなどの窓口は断ります）。
+
+入れ方
+1. このフォルダ（web-app-cors）を ComfyUI の custom_nodes フォルダに置きます。
+   custom_nodes\\web-app-cors\\__init__.py となれば正しい場所です。
+   （Stability Matrix の場合: Data\\Packages\\ComfyUI\\custom_nodes）
+2. 起動オプションに --enable-cors-header が入っていたら外します（起動オプションは空のままで使えます）。
+   付けたままだと、ほかのサイトからも接続できてしまいます。
+3. ComfyUI を停止して、起動し直します。
+4. ログに「[web-app-cors] v4 allowed origins: ...」と出れば読み込まれています（v1〜v3 と出るときは古い版です。入れ替えてください）。
+5. ブラウザで http://127.0.0.1:8188/web-app-cors/ping を開き、{"ok": true, ...} と出れば準備完了です。
+
+自分のPCで動かしているページ（http://localhost など）から使いたいとき:
+  __init__.py の ALLOW_LOCALHOST を True にして、起動し直します。
+
+外し方: custom_nodes\\web-app-cors フォルダを削除して、起動し直します。
+`,
+source: `import re
+import logging
+from aiohttp import web
+from multidict import CIMultiDict
+from server import PromptServer
+
+# ===== 許可するアクセス元 =====
+# 下に書いたサイトからの接続だけを許可します。
+# サイトを増やすときは ALLOWED_ORIGINS に "https://〇〇" の形で1行ずつ足してください。
+# 起動オプションの --enable-cors-header は外してください（付けたままだと、ここで許可していないサイトからも接続できてしまいます）。
+ALLOWED_ORIGINS = {
+__ORIGINS__
+}
+# True にすると、このPCで動かすアプリ（http://localhost / http://127.0.0.1 の全ポート）からの接続も許可します。
+# PCの中で動いているほかのアプリやWebページからも操作できるようになるので、ふだんは False のまま
+ALLOW_LOCALHOST = False
+LOCALHOST_PATTERN = r"^https?://(localhost|127\\.0\\.0\\.1|\\[::1\\])(:\\d+)?$"
+# True にすると、どのサイトからでも接続できます（開いたWebページからワークフローやカスタムノードを勝手に操作される危険があるため、ふだんは False のまま）
+ALLOW_ALL = False
+
+# ===== 許可したサイトから使える窓口 =====
+# Stillmange / Stillmotion / Stillsheet が使うものだけを並べています（先頭に /api が付いた形も同じ扱い。/ws は生成の進み具合の受け取り）。
+# ここに無い窓口（ComfyUI Manager によるカスタムノードの追加、設定やユーザーデータの書き換えなど）は、
+# 許可したサイトからでも 403 で断ります。ComfyUI 自身の画面（同じアドレスから開いたページ）には影響しません。
+ALLOWED_PATHS = {
+    "/web-app-cors/ping",
+    "/ws",
+    "/prompt",
+    "/queue",
+    "/interrupt",
+    "/free",
+    "/history",
+    "/view",
+    "/upload/image",
+    "/object_info",
+    "/models",
+    "/system_stats",
+    "/internal/logs/raw",
+}
+# 後ろに1段だけ続きが付いてよい窓口（/history/<id>、/object_info/<ノード名>、/models/<フォルダ名>）
+ALLOWED_PATH_PREFIXES = ("/history/", "/object_info/", "/models/")
+
+NAME = "web-app-cors"
+VERSION = "4"
+PING_PATH = f"/{NAME}/ping"
+ALLOWED_METHODS = "GET, POST, OPTIONS"
+PREFLIGHT_MAX_AGE = "600"
+STRIP_HEADERS = {"origin", "sec-fetch-site"}
+LOCALHOST_RE = re.compile(LOCALHOST_PATTERN, re.IGNORECASE)
+NODE_CLASS_MAPPINGS = {}
+NODE_DISPLAY_NAME_MAPPINGS = {}
+
+
+def is_allowed(origin):
+    if not origin:
+        return False
+    if ALLOW_ALL or origin in ALLOWED_ORIGINS:
+        return True
+    return ALLOW_LOCALHOST and bool(LOCALHOST_RE.match(origin))
+
+
+def path_allowed(path):
+    if ALLOW_ALL:
+        return True
+    p = path.rstrip("/") or "/"
+    if p.startswith("/api/"):
+        p = p[4:]
+    if p in ALLOWED_PATHS:
+        return True
+    for prefix in ALLOWED_PATH_PREFIXES:
+        rest = p[len(prefix):] if p.startswith(prefix) else None
+        if rest and "/" not in rest:
+            return True
+    return False
+
+
+def is_same_origin(origin, host):
+    # ComfyUI 自身の画面からの通信（Origin のホストが接続先と同じ）は、何もせずそのまま通す
+    if not origin or not host:
+        return False
+    return origin.split("://", 1)[-1].lower() == host.lower()
+
+
+def classify(origin, host, path):
+    """通信をどう扱うかを返す: "pass"=何もしない / "deny"=403 / "cors"=許可ヘッダを付ける"""
+    if is_same_origin(origin, host) or not is_allowed(origin):
+        return "pass"
+    if not path_allowed(path):
+        return "deny"
+    return "cors"
+
+
+def cors_headers(origin):
+    return {
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Allow-Private-Network": "true",
+        "Vary": "Origin",
+    }
+
+
+@web.middleware
+async def web_app_cors_middleware(request, handler):
+    origin = request.headers.get("Origin")
+    action = classify(origin, request.headers.get("Host", ""), request.path)
+    if action == "pass":
+        return await handler(request)
+    if action == "deny":
+        return web.json_response({"error": "web-app-cors: this endpoint is not allowed from other sites"}, status=403, headers=cors_headers(origin))
+    if request.method == "OPTIONS" and "Access-Control-Request-Method" in request.headers:
+        return web.Response(status=200, headers={
+            **cors_headers(origin),
+            "Access-Control-Allow-Methods": ALLOWED_METHODS,
+            "Access-Control-Allow-Headers": request.headers.get("Access-Control-Request-Headers", "content-type"),
+            "Access-Control-Max-Age": PREFLIGHT_MAX_AGE,
+        })
+    # ComfyUI は「よそのサイトからの操作」を Origin で見分けて断るので、許可したサイトの通信に限り外して渡す
+    forwarded = CIMultiDict((k, v) for k, v in request.headers.items() if k.lower() not in STRIP_HEADERS)
+    try:
+        response = await handler(request.clone(headers=forwarded))
+    except web.HTTPException as exc:
+        exc.headers.update(cors_headers(origin))
+        raise
+    if not response.prepared:
+        response.headers.update(cors_headers(origin))
+    return response
+
+
+async def ping(request):
+    return web.json_response({
+        "ok": True, "extension": NAME, "server": "comfyui", "version": VERSION,
+        "allowed_origins": sorted(ALLOWED_ORIGINS), "allow_localhost": ALLOW_LOCALHOST, "allow_all": ALLOW_ALL,
+    })
+
+
+def describe_allowed():
+    if ALLOW_ALL:
+        return "ALL"
+    return ", ".join(sorted(ALLOWED_ORIGINS) + (["localhost"] if ALLOW_LOCALHOST else []))
+
+
+INSTALLED = {"done": False}
+
+
+def install():
+    server = PromptServer.instance
+    app = server.app
+    if INSTALLED["done"]:
+        return
+    try:
+        app.middlewares.insert(0, web_app_cors_middleware)
+    except RuntimeError as exc:
+        logging.error(f"[{NAME}] could not install middleware: {exc}")
+        return
+    server.routes.get(PING_PATH)(ping)
+    INSTALLED["done"] = True
+    logging.info(f"[{NAME}] v{VERSION} allowed origins: {describe_allowed()}  check: {PING_PATH}")
+    print(f"[{NAME}] v{VERSION} allowed origins: {describe_allowed()}  check: {PING_PATH}")
+
+
+install()
+`,
+},
+},
 probeTimeoutMs: 2500,
+narrowQuery: "(max-width: 1100px)",
 listTimeoutMs: 8000,
 loraListTimeoutMs: 60000,
 pollIntervalMs: 1000,
@@ -1740,8 +2188,8 @@ seedNote: "-1 はランダム。数字を入れると固定します。",
 batchCount: "回数",
 batchSize: "1回の枚数",
 runCount: "回数",
-interruptTop: "■ 中断",
-interruptTopTitle: "いまの生成を止めます（左下の「中断」と同じ）",
+interruptTop: "■ 中止",
+interruptTopTitle: "いまの生成を止めます（左下の「中止」と同じ）",
 runCountTitle: "続けて生成する回数（左の「回数」・ジョブの「枚数」と同じ値です）",
 batchNote: "合計 {n} 枚（回数 × 1回の枚数）。「回数」は順番に作る回数、「1回の枚数」は1回で同時に作る枚数です。同時に作ると少し速くなりますが、そのぶん VRAM を多く使い、足りないと失敗します（特に Hires.fix と一緒のとき）。ふだんは 1 のままで、枚数は「回数」で増やすのがおすすめです。",
 hr: "Hires.fix を使う",
@@ -1755,6 +2203,7 @@ shiftNote: "Anima・MOSS など、Shift を使うモデルだけに効きます�
 url: "URL",
 probe: "接続テスト",
 reloadLists: "一覧を読み直す",
+corsDownload: { a1111: "Forge Neo 用をダウンロード（ZIP）", comfy: "ComfyUI 用をダウンロード（ZIP）" },
 guideTest: "いまの設定で接続を確認",
 search: "プロンプト・ファイル名・タグで探す",
 allModels: "すべてのモデル",
@@ -2069,18 +2518,18 @@ roleAdd: "行を追加",
 roleUse: "行「{name}」を使う",
 roleUseTitle: "オフにすると、この行は左のプロンプト欄に出ず、送るプロンプトにも入りません（書いた内容は残ります）",
 },
-phases: { idle: "待機中", gen: "生成中", scan: "読み込み中", done: "完了", error: "止まりました", stop: "中断" },
+phases: { idle: "待機中", gen: "生成中", scan: "読み込み中", done: "完了", error: "止まりました", stop: "中止" },
 pages: {
 guide: {
 lead: "このページはブラウザから、あなたのPCの SD WebUI（Forge Neo）に直接つなぎます。生成した画像やプロンプトは外部に送りません。モデル・LoRA の情報を調べるときだけ、ハッシュ（ファイルの識別番号）を CivitAI と Prompt Reel に送ります。",
 access: { title: "1. 「ローカル ネットワーク アクセス」を許可する", note: "Chrome で開き、初めて接続するときに出る確認で「許可」を押します。うっかり「ブロック」したときは、アドレスバー左のアイコン →「サイトの設定」→「ローカル ネットワーク アクセス」を「許可」にして、再読み込みします。" },
-cors: { title: "2. 拡張機能 web-app-cors を入れる", note: "Stillmange・Stillmotion・Stillsheet と共通の拡張機能です。入れてあればそのまま使えます。まだのときは、{zip} を Forge Neo の extensions フォルダに展開し、Forge Neo を起動し直します。ブラウザで {ping} を開き、{\"ok\": true, …} と出れば準備完了です。" },
-folder: { title: "3. 画像のフォルダをつなぐ", note: "生成した画像が保存されるフォルダ（Stable Diffusion の標準の保存先 {folder}）を選びます。ブラウザの仕様で、フォルダは自分で選ぶ必要があります。あとから「フォルダ」で指定し直せます。" },
+cors: { title: "2. 拡張機能 web-app-cors を入れる", note: "Stillmange・Stillmotion・Stillsheet と共通の拡張機能です。入れてあればそのまま使えます。まだのときは、下のボタンで ZIP をダウンロードします。Forge Neo は extensions フォルダ、ComfyUI は custom_nodes フォルダに展開し、起動し直してください。ブラウザで {ping} を開き、{\"ok\": true, …} と出れば準備完了です。" },
+folder: { title: "3. 画像のフォルダをつなぐ", note: "生成した画像が保存されるフォルダ（例: {folder}）を選びます。ブラウザの仕様で、フォルダは自分で選ぶ必要があります。あとから「フォルダ」で指定し直せます。" },
 test: { title: "4. 接続を確認する" },
 },
 llm: { lead: "日本語で書いたプロンプトを英語にする文章AI（ローカルのLLM）の接続先です。他の Still アプリと同じく、OpenAI 互換のサーバー（既定は LM Studio / Bionic）につなぎます。変えるとすぐに保存されます。", cors: "④ 文章AIのサーバーで CORS をオンにする", corsNote: "LM Studio / Bionic: サーバーを起動し「Enable CORS」（Bionic は「CORS」）をオン。Ollama: 環境変数 OLLAMA_ORIGINS に {origin} を設定して起動し直す。KoboldCpp は設定不要です。" },
 dict: { lead: "プロンプト欄に日本語で書いた部分を、生成の直前に自動で英語にする設定です。辞書に登録した言葉は、文章AIを使わずにすぐ置き換えます。文章AIが訳した言葉も自動で辞書に入るので、使うほど速くなります。", autoTitle: "① 生成の直前の自動翻訳", auto: "生成・微差分・ジョブ追加の前に、残っている日本語を自動で英語にする", autoNote: "英語にできなかった日本語が残ったときは、生成を止めて知らせます。", listTitle: "② 対訳の辞書（{n} 語）", search: "日本語・英語で探す", jaPh: "日本語（例: 赤い髪）", enPh: "英語（例: red hair）", add: "登録", use: "「{ja}」を辞書で使う", useTitle: "オフにすると、この言葉は辞書で置き換えず、文章AIで訳します（登録は残ります）", meta: "{n} 回・{by}", byHand: "手で登録", byLlm: "文章AI", empty: "まだ登録がありません。", max: 300 },
-conn: { comfyNote: "ComfyUI では、系統ごとのワークフロー（SDXL 系は Checkpoint、Anima・MOSS は Diffusion Model＋Text Encoder＋VAE）を Stillframe が組み立てて送ります。diffusion_models フォルダのモデルは「unet/」付きで一覧に出ます。生成した画像は ComfyUI の output フォルダに保存されるので、そのフォルダも「フォルダ」でつないでください。", lead: "画像を作る SD WebUI（Forge Neo）の接続先です。つながると、モデル・VAE・Text Encoder・LoRA・Sampler・Upscaler の一覧を接続先から読み込みます。変えるとすぐに保存され、次に開いたときも使います。", connTitle: "① 接続先", modelTitle: "② モデル", saved: "生成した画像は、画像AIの標準の場所に保存されます（Stability Matrix では {folder}）。" },
+conn: { comfyNote: "ComfyUI では、系統ごとのワークフロー（SDXL 系は Checkpoint、Anima・MOSS は Diffusion Model＋Text Encoder＋VAE）を Stillframe が組み立てて送ります。diffusion_models フォルダのモデルは「unet/」付きで一覧に出ます。生成した画像は ComfyUI の output フォルダに保存されるので、そのフォルダも「フォルダ」でつないでください。", lead: "画像を作る SD WebUI（Forge Neo）の接続先です。つながると、モデル・VAE・Text Encoder・LoRA・Sampler・Upscaler の一覧を接続先から読み込みます。変えるとすぐに保存され、次に開いたときも使います。", connTitle: "① 接続先", modelTitle: "② モデル", saved: "生成した画像は、画像AIの標準の場所に保存されます（例: {folder}）。" },
 reel: {
 lead: "Prompt Reel と同じ仕組みで、モデル・LoRA の情報（モデル名・ベースモデル・トリガーワード・配布ページ）を調べます。画像の生成情報に書かれたハッシュで CivitAI を引き、結果は Prompt Reel のスプレッドシート（model_info）と共有します。Prompt Reel の投稿は「Prompt Reel に投稿済み」の表示に使います。",
 loginTitle: "① Prompt Reel への接続",
@@ -2135,6 +2584,7 @@ listsLoaded: "一覧を読み込みました（Checkpoint {models}・LoRA {loras
 listsFailed: "一覧を読み込めませんでした: {err}",
 lorasAdded: "LoRA を {n} 個追加しました（カテゴリとトリガーは自動で推定しています）。",
 ready: "準備ができたら、左下の「▶ 生成」を押してください。",
+readyNarrow: "準備ができたら、下へスクロールして「▶ 生成」を押してください。",
 needModel: "Checkpoint が未選択です。左の「モデル」で選んでください。",
 needConn: "画像AIにつながりません。Forge Neo を起動してから、右上の「更新」を押してください。",
 genTitle: "{model}（{n}枚）",
@@ -2201,7 +2651,7 @@ reelOpenedCut: "Prompt Reel の投稿フォームを開きました（画像 {n}
 reelSendFailed: "Prompt Reel に送れませんでした: {err}",
 motionOtherOrigin: "Stillmotion（{origin}）と同じ場所から開いたときだけ送れます。GitHub Pages の Stillframe から開いてください。",
 motionOpening: "Stillframe から画像を受け取っています…",
-motionOpened: "Stillmotion を開きました。「画像から動画」に画像を入れてあるので、そのまま「最初から実行」で動画を作れます。",
+motionOpened: "Stillmotion を開きました。「画像から動画」に画像を入れてあるので、そのまま「最初から生成」で動画を作れます。",
 motionSendFailed: "Stillmotion に送れませんでした: {err}",
 genProgress: "生成しています（{pct}%）…",
 genDone: "{n} 枚できました（seed {seed}・{time}）。",
@@ -2209,7 +2659,7 @@ cutoutSaved: "切り抜き {n} 枚を {folder} フォルダに保存しました
 cutoutUnsaved: "切り抜き {n} 枚を作りました（主フォルダをつないでいないか使用の許可が切れているため、「今回の生成」にだけ並べています）。",
 cutoutFailed: "{n} 枚は背景を見分けられず、切り抜きを作れませんでした（背景が無地になっていないか、色の幅が小さすぎます）。",
 genQueued: "あと {n} 件待っています",
-genInterrupted: "中断しました。",
+genInterrupted: "中止しました。",
 imageError: "画像AIがエラーを返しました（{status}）。Forge Neo のログで原因を確かめてください。\n{text}",
 noImage: "画像AIから画像が返ってきませんでした。Forge Neo の画面やログにエラーが出ていないか確かめてください。",
 moduleMissing: "「{family}」系統のモデルには {role}（{hint} など）が必要ですが、Forge Neo の一覧に見つかりません。{folder} フォルダに入れてから、左の「モデル」の「一覧を読み直す」を押してください。",
@@ -2376,7 +2826,10 @@ function readJsonFile(file) {
 return file.text().then((t) => JSON.parse(t));
 }
 class AppDialog {
-static labels = { ok: "OK", cancel: "キャンセル" };
+static labels = {
+ok: "OK", cancel: "キャンセル", remove: "削除する", discard: "破棄する", replace: "置き換える", reset: "初期値に戻す",
+clear: "外す", redo: "作り直す", start: "新しく始める", load: "読み込む", set: "設定する", add: "追加で作る", download: "ダウンロードする",
+};
 static alert(message, opts = {}) {
 return AppDialog.open({ kind: "alert", message, ...opts }).then(() => undefined);
 }
@@ -3901,6 +4354,89 @@ for (const p of parts) { out.set(p, off); off += p.length; }
 return out;
 }
 }
+class ZipWriter {
+static crcTable = (() => {
+const t = new Uint32Array(256);
+for (let n = 0; n < 256; n++) {
+let c = n;
+for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+t[n] = c >>> 0;
+}
+return t;
+})();
+static crc32(bytes) {
+let c = 0xffffffff;
+for (const b of bytes) c = this.crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+return (c ^ 0xffffffff) >>> 0;
+}
+static dosTime(d) {
+return {
+time: (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1),
+date: ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(),
+};
+}
+static build(files) {
+const enc = new TextEncoder();
+const { time, date } = this.dosTime(new Date());
+const parts = [], central = [];
+let offset = 0;
+for (const f of files) {
+const name = enc.encode(f.path);
+const data = typeof f.data === "string" ? enc.encode(f.data) : f.data;
+const crc = this.crc32(data);
+const local = new DataView(new ArrayBuffer(30));
+[[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [8, 0, 2], [10, time, 2], [12, date, 2], [14, crc, 4], [18, data.length, 4], [22, data.length, 4], [26, name.length, 2], [28, 0, 2]]
+.forEach(([o, v, n]) => (n === 4 ? local.setUint32(o, v, true) : local.setUint16(o, v, true)));
+const dir = new DataView(new ArrayBuffer(46));
+[[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [10, 0, 2], [12, time, 2], [14, date, 2], [16, crc, 4], [20, data.length, 4], [24, data.length, 4], [28, name.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, offset, 4]]
+.forEach(([o, v, n]) => (n === 4 ? dir.setUint32(o, v, true) : dir.setUint16(o, v, true)));
+parts.push(local, name, data);
+central.push(dir, name);
+offset += 30 + name.length + data.length;
+}
+const size = central.reduce((s, p) => s + p.byteLength, 0);
+const end = new DataView(new ArrayBuffer(22));
+[[0, 0x06054b50, 4], [4, 0, 2], [6, 0, 2], [8, files.length, 2], [10, files.length, 2], [12, size, 4], [16, offset, 4], [20, 0, 2]]
+.forEach(([o, v, n]) => (n === 4 ? end.setUint32(o, v, true) : end.setUint16(o, v, true)));
+return new Blob([...parts, ...central, end], { type: "application/zip" });
+}
+}
+class CorsExtension {
+static origins(backend) {
+const cfg = USER_SETTINGS.corsExtensions[backend];
+const page = Net.pageOrigin();
+return [...new Set([...(page ? [page] : []), ...(cfg?.defaultOrigins || [USER_SETTINGS.pagesOrigin])])];
+}
+static defaultUrl(backend) {
+if (USER_SETTINGS.backends?.[backend]) return USER_SETTINGS.backends[backend].url;
+if (backend === "comfy" && USER_SETTINGS.defaultComfyUrl) return USER_SETTINGS.defaultComfyUrl;
+return USER_SETTINGS.sd?.backends?.[backend]?.url || "";
+}
+static pingUrl(backend, baseUrl) {
+return `${String(baseUrl || this.defaultUrl(backend)).replace(/\/+$/, "")}${USER_SETTINGS.corsExtensions[backend].pingPath}`;
+}
+static zip(backend) {
+const cfg = USER_SETTINGS.corsExtensions[backend];
+const origins = this.origins(backend);
+const source = cfg.source.replace("__ORIGINS__", origins.map((o) => `    ${JSON.stringify(o)},`).join("\n"));
+const readme = cfg.readme.replace("__ORIGINS_TEXT__", origins.join(" / ")).replace(/\n/g, "\r\n");
+return ZipWriter.build([
+{ path: `${cfg.folder}/${cfg.file}`, data: source },
+{ path: `${cfg.folder}/README.txt`, data: readme },
+]);
+}
+static download(backend) {
+downloadBlob(this.zip(backend), USER_SETTINGS.corsExtensions[backend].zipName);
+}
+static async ping(backend, baseUrl) {
+try {
+const res = await fetch(this.pingUrl(backend, baseUrl), { signal: AbortSignal.timeout(USER_SETTINGS.probeTimeoutMs) });
+return res.ok ? await res.json() : null;
+} catch {
+return null;
+}
+}
+}
 class Cutout {
 static async make(blob, opts) {
 const bmp = await createImageBitmap(blob);
@@ -4343,10 +4879,11 @@ const modelPaths = Object.fromEntries(sdModels.filter((m) => m.file).map((m) => 
 return { models, modelPaths, loras, samplers, schedulers, upscalers: [...new Set([...latent, ...upscalers])], forge };
 }
 async txt2img(payload, { signal, onProgress }) {
+let finished = false;
 const timer = setInterval(async () => {
 try {
 const p = await this.get("/sdapi/v1/progress?skip_current_image=true");
-if (typeof p.progress === "number") onProgress?.(p.progress, p.eta_relative);
+if (!finished && typeof p.progress === "number") onProgress?.(p.progress, p.eta_relative);
 } catch (e) { console.debug('[Stillframe] ForgeClient.js: 無視したエラー', e); }
 }, S.pollIntervalMs);
 try {
@@ -4367,6 +4904,7 @@ infotext: texts[i] || "",
 seed: seeds[i] ?? info.seed ?? payload.seed,
 }));
 } finally {
+finished = true;
 clearInterval(timer);
 }
 }
@@ -7181,7 +7719,7 @@ h("strong", { class: "clip", text: c.title }),
 c.memo ? h("p", { class: "card-memo", text: c.memo }) : null,
 h("div", { class: "job-actions" },
 h("button", { class: "mini", type: "button", text: C.open, onclick: () => app.compareDlg.open(c) }),
-h("button", { class: "mini quiet danger", type: "button", text: C.remove, onclick: async () => { if (await AppDialog.confirm(fmt(C.removeConfirm, { title: c.title }), { danger: true })) app.removeCheck(c.id); } })));
+h("button", { class: "mini quiet danger", type: "button", text: C.remove, onclick: async () => { if (await AppDialog.confirm(fmt(C.removeConfirm, { title: c.title }), { okText: AppDialog.labels.remove, danger: true })) app.removeCheck(c.id); } })));
 }));
 this.paintCount();
 this.pruneSel();
@@ -7225,7 +7763,7 @@ for (const g of groups) {
 const items = app.groups.items(g).map((it, n) => ({ ...it, origKey: it.key, key: `g:${g.id}:${n}` }));
 all.push(...items);
 const post = h("button", { class: "mini", type: "button", text: G.post, disabled: !items.length, onclick: () => app.postToReel(items, g.title) });
-const del = h("button", { class: "mini quiet danger", type: "button", text: G.remove, onclick: async () => { if (!(await AppDialog.confirm(fmt(G.removeConfirm, { title: g.title }), { danger: true }))) return; await app.groups.remove(g.id); this.renderGrid(); } });
+const del = h("button", { class: "mini quiet danger", type: "button", text: G.remove, onclick: async () => { if (!(await AppDialog.confirm(fmt(G.removeConfirm, { title: g.title }), { okText: AppDialog.labels.remove, danger: true }))) return; await app.groups.remove(g.id); this.renderGrid(); } });
 cells.push(h("div", { class: "group-head", "data-group": g.id },
 h("span", { class: "group-kind", text: G.kinds[g.kind] || g.kind }),
 h("strong", { class: "clip", text: g.title }),
@@ -7823,7 +8361,7 @@ btn("↓", () => R.move(job.id, 1).then(() => this.renderTab()), i === R.jobs.le
 btn(J.duplicate, () => R.duplicate(job.id).then(() => this.renderTab())),
 btn(J.reset, () => R.reset(job.id).then(() => this.renderTab()), !job.doneCount && job.status === "pending"),
 btn(J.toWork, () => app.restoreSnapshot(job.snap, job.name)),
-h("button", { class: "mini quiet danger", type: "button", text: J.remove, disabled: busy, onclick: async () => { if (await AppDialog.confirm(fmt(J.removeConfirm, { name: job.name }), { danger: true })) R.remove(job.id).then(() => this.renderTab()); } })));
+h("button", { class: "mini quiet danger", type: "button", text: J.remove, disabled: busy, onclick: async () => { if (await AppDialog.confirm(fmt(J.removeConfirm, { name: job.name }), { okText: AppDialog.labels.remove, danger: true })) R.remove(job.id).then(() => this.renderTab()); } })));
 }
 select(tab, key) {
 const card = () => PanelWindow.query(`#card-list .fcard[data-key="${CSS.escape(key)}"]`);
@@ -9112,7 +9650,8 @@ const ping = `${String(app.settings.url).replace(/\/+$/, "")}/web-app-cors/ping`
 return [
 h("p", { class: "lead", text: P.lead }),
 this.card(P.access.title, h("p", { class: "note", text: P.access.note })),
-this.card(P.cors.title, h("p", { class: "note", text: fmt(P.cors.note, { zip: S.corsZipFolder, ping }) })),
+this.card(P.cors.title, h("p", { class: "note", text: fmt(P.cors.note, { ping }) }),
+h("div", { class: "row" }, ...Object.keys(S.corsExtensions).map((kind) => h("button", { type: "button", text: L.corsDownload[kind], onclick: () => CorsExtension.download(kind) })))),
 this.card(P.folder.title, h("p", { class: "note", text: fmt(P.folder.note, { folder: app.folderHint() }) }),
 h("div", { class: "row" }, h("button", { class: "primary", text: app.folders.has("primary") ? L.folderRepick : L.folderPick, onclick: () => app.pickFolder(true) }))),
 this.card(P.test.title, h("div", { class: "row" }, h("button", { class: "primary", text: L.guideTest, onclick: async () => {
@@ -9467,7 +10006,7 @@ this.left.render();
 this.gallery.render();
 this.right.render();
 this.phase("idle");
-this.status(this.pendingNotice || M.ready, this.pendingNotice ? "ok" : undefined);
+this.status(this.pendingNotice || (matchMedia(S.narrowQuery).matches ? M.readyNarrow : M.ready), this.pendingNotice ? "ok" : undefined);
 this.paintQueue();
 this.probe().then(() => { if (this.jobRunner.interrupted && !this.jobRunner.running) this.status(M.jobsInterrupted, "warn"); });
 this.probeLlm();
@@ -9600,7 +10139,14 @@ on("btn-toggle-left", () => this.togglePanel("left"));
 on("btn-toggle-right", () => this.togglePanel("right"));
 this.bag.on($("help-toggle"), "change", (e) => { this.ui.help = e.target.checked; this.saveUi(); this.applyHelp(); });
 this.bag.on(document, "keydown", PanelWindow.mirror("keydown", (e) => {
-if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.enqueue(); }
+const mod = e.ctrlKey || e.metaKey;
+if (e.key === "Enter" && mod) { e.preventDefault(); this.enqueue(); }
+const key = e.key.toLowerCase();
+if (!mod || e.altKey || (key !== "z" && key !== "y") || e.target.closest?.("input, textarea, select, [contenteditable], dialog[open]")) return;
+const redo = key === "y" || e.shiftKey;
+if (!(redo ? this.promptUndo.ahead : this.promptUndo.stack).length) return;
+e.preventDefault();
+if (redo) this.promptUndo.redo(); else this.promptUndo.undo();
 }));
 }
 applyHelp() {
@@ -9672,6 +10218,7 @@ phase(key) {
 const el = $("run-phase");
 el.dataset.phase = key;
 el.textContent = S.phases[key] || key;
+if (key !== "gen") $("run-eta").textContent = "";
 }
 status(text, kind = "") {
 const el = $("run-status");
@@ -9910,7 +10457,7 @@ this.status(fmt(M.savedModel, { model: Infotext.displayName(model), n }), "ok");
 }
 async saveFamilySettings() {
 const r = this.resolver.resolve({ preset: false });
-if (!(await AppDialog.confirm(fmt(M.confirmFamily, { family: r.family.name })))) return;
+if (!(await AppDialog.confirm(fmt(M.confirmFamily, { family: r.family.name }), { okText: AppDialog.labels.set }))) return;
 const fam = r.family;
 const base = this.resolver.resolve({ preset: false, manual: false });
 const changed = Resolver.diff(r.values, base.values, r.sources);
@@ -9947,7 +10494,7 @@ await this.db.putMany("families", this.families);
 this.settingsDlg.refresh();
 }
 async resetFamilies() {
-if (!(await AppDialog.confirm(M.familyResetConfirm, { danger: true }))) return;
+if (!(await AppDialog.confirm(M.familyResetConfirm, { okText: AppDialog.labels.reset, danger: true }))) return;
 await this.db.clear("families");
 this.families = clone(S.families).map((f, i) => ({ ...f, order: i }));
 await this.db.putMany("families", this.families);
@@ -9957,7 +10504,7 @@ this.left.render();
 async resetFamily(id) {
 const fam = this.families.find((f) => f.id === id);
 const base = S.families.find((f) => f.id === id);
-if (!fam || !base || !(await AppDialog.confirm(fmt(M.familyResetOneConfirm, { name: fam.name }), { danger: true }))) return;
+if (!fam || !base || !(await AppDialog.confirm(fmt(M.familyResetOneConfirm, { name: fam.name }), { okText: AppDialog.labels.reset, danger: true }))) return;
 Object.assign(fam, clone(base), { order: fam.order });
 await this.db.put("families", fam);
 this.settingsDlg.refresh();
@@ -10002,7 +10549,7 @@ this.right.render();
 }
 async deletePreset(id) {
 const p = this.presets.get(id);
-if (!p || !(await AppDialog.confirm(fmt(M.presetDeleteConfirm, { name: p.name }), { danger: true }))) return;
+if (!p || !(await AppDialog.confirm(fmt(M.presetDeleteConfirm, { name: p.name }), { okText: AppDialog.labels.remove, danger: true }))) return;
 this.presets.delete(id);
 await this.db.del("presets", id);
 if (this.work.presetId === id) { this.work.presetId = ""; this.saveWork(); this.left.render(); }
@@ -10553,7 +11100,7 @@ async resetSection(sec) {
 const w = this.work;
 if (sec === "i2i") { this.clearI2i(); return; }
 if (sec === "prompt") {
-if (!(await AppDialog.confirm(M.resetPromptConfirm, { danger: true }))) return;
+if (!(await AppDialog.confirm(M.resetPromptConfirm, { okText: AppDialog.labels.reset, danger: true }))) return;
 w.loras = [];
 this.applyModelPrompt(w.model, { reset: true, quiet: true });
 }
@@ -11264,7 +11811,7 @@ this.right.renderDetail();
 }
 async deleteProject(id) {
 const p = this.projects.get(id);
-if (!p || !(await AppDialog.confirm(fmt(M.projectDeleteConfirm, { name: p.name }), { danger: true }))) return;
+if (!p || !(await AppDialog.confirm(fmt(M.projectDeleteConfirm, { name: p.name }), { okText: AppDialog.labels.remove, danger: true }))) return;
 this.projects.delete(id);
 await this.db.del("projects", id);
 const changed = [...this.images.values()].filter((r) => r.projectId === id);
